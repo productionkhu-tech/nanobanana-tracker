@@ -1,10 +1,10 @@
 {
   "schema_version": 9,
-  "generated_at": "2026-11-30T11:34:22+00:00",
+  "generated_at": "2026-11-30T11:39:39+00:00",
   "approx_krw_per_usd": 1343.255,
   "fx_source": "gcp_billing_export",
-  "last_refresh_ts": 1796038462,
-  "sync_status": "ok",
+  "last_refresh_ts": 1796038779,
+  "sync_status": "error",
   "current_year": 2026,
   "year_start_date": "2026-01-01",
   "today_date": "2026-11-30",
@@ -6317,7 +6317,7 @@
       ],
       "tag_color": "#7c3aed",
       "carried_forward": false,
-      "last_ok_ts": 1796038462
+      "last_ok_ts": 1796038779
     },
     "openai": {
       "primary_label": "GPT Image",
@@ -8526,13 +8526,10 @@
       ],
       "tag_color": "#10a37f",
       "carried_forward": false,
-      "last_ok_ts": 1796038462
+      "last_ok_ts": 1796038779
     },
     "seedream": {
       "primary_label": "Seedream",
-      "krw_exact": false,
-      "date_basis": "UTC+8",
-      "today_date": "2026-11-30",
       "totals": {
         "today": {
           "cost": 112.8,
@@ -10642,8 +10639,11 @@
           "krw": 2947571.61
         }
       ],
+      "krw_exact": false,
+      "date_basis": "UTC+8",
+      "today_date": "2026-11-30",
       "tag_color": "#2563eb",
-      "carried_forward": false,
+      "carried_forward": true,
       "last_ok_ts": 1796038462
     }
   },
