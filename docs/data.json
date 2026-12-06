@@ -1,33 +1,33 @@
 {
   "schema_version": 9,
-  "generated_at": "2026-12-06T05:02:31+00:00",
+  "generated_at": "2026-12-06T05:08:40+00:00",
   "approx_krw_per_usd": 1343.565,
   "fx_source": "gcp_billing_export",
-  "last_refresh_ts": 1796533351,
-  "sync_status": "error",
+  "last_refresh_ts": 1796533720,
+  "sync_status": "ok",
   "current_year": 2026,
   "year_start_date": "2026-01-01",
   "today_date": "2026-12-06",
   "totals_combined": {
     "today": {
-      "cost": 5.9971,
-      "krw": 8057.61
+      "cost": 6.1571,
+      "krw": 8272.58
     },
     "yesterday": {
       "cost": 24.1606,
       "krw": 32461.44
     },
     "week": {
-      "cost": 1077.5388,
-      "krw": 1447657.43
+      "cost": 1077.6988,
+      "krw": 1447872.4
     },
     "last_week_same_day": {
       "cost": 0.01,
       "krw": 13.43
     },
     "month": {
-      "cost": 800.0963,
-      "krw": 1074981.41
+      "cost": 800.2563,
+      "krw": 1075196.38
     },
     "last_month": {
       "cost": 5823.4514,
@@ -38,12 +38,12 @@
       "krw": 2534339.0
     },
     "month_projection": {
-      "cost": 4221.9736,
-      "krw": 5672495.93
+      "cost": 4222.8002,
+      "krw": 5673606.61
     },
     "year": {
-      "cost": 55389.0771,
-      "krw": 80502119.98
+      "cost": 55389.2371,
+      "krw": 80502334.95
     }
   },
   "combined_daily": [
@@ -4066,12 +4066,12 @@
       "date": "2026-12-06",
       "nano": 0.0,
       "gpt": 0.1493,
-      "seed": 5.78,
-      "total": 5.9293,
+      "seed": 5.94,
+      "total": 6.0893,
       "nano_krw": 0.0,
       "gpt_krw": 200.65,
-      "seed_krw": 7765.81,
-      "total_krw": 7966.46
+      "seed_krw": 7980.78,
+      "total_krw": 8181.43
     }
   ],
   "combined_weekly": [
@@ -4236,12 +4236,12 @@
       "in_progress": true,
       "nano": 113.0417,
       "gpt": 214.9313,
-      "seed": 719.58,
-      "total": 1047.553,
+      "seed": 719.74,
+      "total": 1047.713,
       "nano_krw": 151870.22,
       "gpt_krw": 288756.43,
-      "seed_krw": 966752.32,
-      "total_krw": 1407378.97
+      "seed_krw": 966967.29,
+      "total_krw": 1407593.94
     }
   ],
   "combined_monthly": [
@@ -4337,12 +4337,12 @@
       "month": "2026-12",
       "nano": 85.2993,
       "gpt": 157.117,
-      "seed": 557.68,
-      "total": 800.0963,
+      "seed": 557.84,
+      "total": 800.2563,
       "nano_krw": 114605.16,
       "gpt_krw": 211096.92,
-      "seed_krw": 749279.33,
-      "total_krw": 1074981.41
+      "seed_krw": 749494.3,
+      "total_krw": 1075196.38
     }
   ],
   "sources": {
@@ -6344,7 +6344,7 @@
       ],
       "tag_color": "#7c3aed",
       "carried_forward": false,
-      "last_ok_ts": 1796533351
+      "last_ok_ts": 1796533720
     },
     "openai": {
       "primary_label": "GPT Image",
@@ -8558,30 +8558,33 @@
       ],
       "tag_color": "#10a37f",
       "carried_forward": false,
-      "last_ok_ts": 1796533351
+      "last_ok_ts": 1796533720
     },
     "seedream": {
       "primary_label": "Seedream",
+      "krw_exact": false,
+      "date_basis": "UTC+8",
+      "today_date": "2026-12-06",
       "totals": {
         "today": {
-          "cost": 5.78,
-          "krw": 7765.81
+          "cost": 5.94,
+          "krw": 7980.78
         },
         "yesterday": {
           "cost": 10.93,
           "krw": 14685.17
         },
         "week": {
-          "cost": 719.58,
-          "krw": 966752.31
+          "cost": 719.74,
+          "krw": 966967.28
         },
         "last_week_same_day": {
           "cost": 0.01,
           "krw": 13.43
         },
         "month": {
-          "cost": 557.68,
-          "krw": 749279.33
+          "cost": 557.84,
+          "krw": 749494.3
         },
         "last_month": {
           "cost": 2243.45,
@@ -8592,12 +8595,12 @@
           "krw": 679928.82
         },
         "month_projection": {
-          "cost": 2881.3467,
-          "krw": 3871276.53
+          "cost": 2882.1733,
+          "krw": 3872387.21
         },
         "year": {
-          "cost": 6488.81,
-          "krw": 8948762.97
+          "cost": 6488.97,
+          "krw": 8948977.94
         }
       },
       "category_table": [
@@ -8644,12 +8647,12 @@
         },
         {
           "category": "Dola-Seedream-5.5",
-          "today": 5.75,
-          "month": 545.13,
-          "total": 1825.74,
-          "today_krw": 7725.5,
-          "month_krw": 732417.59,
-          "total_krw": 2452603.37,
+          "today": 5.91,
+          "month": 545.29,
+          "total": 1825.9,
+          "today_krw": 7940.47,
+          "month_krw": 732632.56,
+          "total_krw": 2452818.34,
           "sparkline": [
             0.0,
             0.0,
@@ -8680,7 +8683,7 @@
             112.83,
             117.38,
             9.64,
-            5.75
+            5.91
           ]
         },
         {
@@ -10630,8 +10633,8 @@
         },
         {
           "date": "2026-12-06",
-          "cost": 5.78,
-          "krw": 7765.81
+          "cost": 5.94,
+          "krw": 7980.78
         }
       ],
       "monthly": [
@@ -10672,16 +10675,13 @@
         },
         {
           "month": "2026-12",
-          "cost": 557.68,
-          "krw": 749279.33
+          "cost": 557.84,
+          "krw": 749494.3
         }
       ],
-      "krw_exact": false,
-      "date_basis": "UTC+8",
-      "today_date": "2026-12-06",
       "tag_color": "#2563eb",
-      "carried_forward": true,
-      "last_ok_ts": 1796533109
+      "carried_forward": false,
+      "last_ok_ts": 1796533720
     }
   },
   "notes": {
