@@ -36,7 +36,7 @@ def is_counted_line(line_item: str, date: str) -> bool:
 
 
 def consolidate_openai_model(line_item: str) -> str:
-    """토큰 종류(image/text, input/output)는 모델 하나로 합치되 모델은 구분한다.
+    r"""토큰 종류(image/text, input/output)는 모델 하나로 합치되 모델은 구분한다.
 
     line_item 실측 형태 (2026-09-09):
       'gpt-image-2-2026-04-21 image, output'   → gpt-image-2      (날짜 스냅샷 제거)
@@ -352,6 +352,39 @@ def build_source_view(rows, source, include_pred, normalize_cat, primary_label, 
     }
 
 
+def _freeze_settled(rows, prev, sync, views: dict, any_carried: bool) -> None:
+    """확정된 달을 app/settled/YYYY-MM.json 으로 보관한다 (CI 만). 규칙은 settle.py.
+
+    보관 조건: 세 소스 모두 이번 실행에서 정상 수집 + 그 달 소스별 값(USD·원화)이
+    직전 발행본과 같음 — 서로 다른 두 번의 수집이 같은 값을 냈을 때만 굳힌다.
+    """
+    import settle
+    if not settle.IS_CI:
+        return
+    cands = settle.freeze_candidates()
+    if not cands:
+        return
+    if (any_carried or not prev or set(sync) != {"gcp", "openai", "byteplus"}
+            or any(v.get("status") != "ok" for v in sync.values())):
+        print(f"[settled] {cands[0]}.. 보관 보류 — 이번 실행에 수집 실패한 소스가 있음(다음 실행에 다시)")
+        return
+    zero = {"cost": 0.0, "krw": 0.0}
+    for m in cands:
+        diffs = []
+        for key, view in views.items():
+            new = next((x for x in view["monthly"] if x["month"] == m), zero)
+            old_src = (prev.get("sources") or {}).get(key) or {}
+            old = next((x for x in old_src.get("monthly") or [] if x["month"] == m), zero)
+            if abs(new["cost"] - old["cost"]) > 0.005 or abs(new.get("krw", 0) - old.get("krw", 0)) > 1.0:
+                diffs.append(f"{key} ${old['cost']:.2f}→${new['cost']:.2f}")
+        if diffs:
+            print(f"[settled] {m} 보관 보류 — 직전 발행본과 다름({', '.join(diffs)}). 다음 실행에 다시")
+            continue
+        m_rows = [dict(r) for r in rows if r["date"][:7] == m and settle.in_scope(r)]
+        p = settle.write_archive(m, m_rows)
+        print(f"[settled] {m} 확정 보관 → app/settled/{p.name} ({len(m_rows)}줄)")
+
+
 def _load_prev_output():
     """직전 발행된 data.json (CI에선 직전 커밋본). 없거나 깨졌으면 None."""
     try:
@@ -567,6 +600,14 @@ def main() -> None:
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     OUT_PATH.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"wrote {OUT_PATH} ({OUT_PATH.stat().st_size} bytes)")
+
+    # 발행본을 먼저 쓴 뒤에 보관한다 — 보관에서 무슨 일이 나도 발행은 막지 않는다.
+    try:
+        _freeze_settled(rows, prev, sync,
+                        {"nanobanana": nano, "openai": openai, "seedream": seed},
+                        nano_carried or oa_carried or seed_carried)
+    except Exception as e:
+        print(f"[settled] 보관 실패(발행에는 영향 없음): {type(e).__name__}: {e}")
 
 
 if __name__ == "__main__":

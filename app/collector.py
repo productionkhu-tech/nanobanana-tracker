@@ -15,6 +15,7 @@ import requests
 from google.cloud import bigquery
 from google.oauth2 import service_account
 
+import settle
 from db import conn, get_meta, set_meta, update_sync, upsert_usage
 from keys import Keys, load
 
@@ -29,11 +30,15 @@ BP_REGION = "ap-southeast-1"
 BP_SERVICE = "billing"
 BP_VERSION = "2022-01-01"
 BP_IMAGE_PRODUCT = "Smart_Drawing_T2I"   # ModelArk 이미지 생성(Seedream) 청구 제품명
-BP_BACKFILL_START = "2026-04"            # 최초 1회 백필 시작 월
 
 
 def _now_ts() -> int:
     return int(time.time())
+
+
+def _since_date(since: str | None) -> str:
+    """원본에서 받기 시작할 날짜 'YYYY-MM-01'. 그 전 달들은 확정 보관본(settle.py)이 채운다."""
+    return f"{since or settle.plan()[0]}-01"
 
 
 # OpenAI Usage/Costs API 는 최근 1년치만 준다. 그보다 이른 start_time 은 400
@@ -49,8 +54,9 @@ def _openai_min_start() -> int:
     return (_now_ts() // 86400 - OA_LOOKBACK_DAYS) * 86400
 
 
-def collect_gcp(keys: Keys) -> tuple[int, int | None, str | None]:
-    """Returns (rows_written, last_data_ts, error_msg)."""
+def collect_gcp(keys: Keys, since: str | None = None) -> tuple[int, int | None, str | None]:
+    """Returns (rows_written, last_data_ts, error_msg). since='YYYY-MM' 달부터만 조회."""
+    since_date = _since_date(since)
     creds = service_account.Credentials.from_service_account_file(
         str(keys.gcp_sa_path),
         scopes=["https://www.googleapis.com/auth/bigquery"],
@@ -77,7 +83,8 @@ def collect_gcp(keys: Keys) -> tuple[int, int | None, str | None]:
       SUM(SAFE_DIVIDE(CAST(cost AS NUMERIC), currency_conversion_rate)) AS gross_cost,
       SUM(CAST(cost AS NUMERIC)) AS cost_krw
     FROM `{GCP_BILLING_TABLE}`
-    WHERE usage_start_time >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 400 DAY)
+    WHERE usage_start_time >= TIMESTAMP_SUB(TIMESTAMP('{since_date}'), INTERVAL 1 DAY)
+      AND DATE(usage_start_time, 'America/Los_Angeles') >= '{since_date}'
       AND currency_conversion_rate IS NOT NULL
       AND currency_conversion_rate > 0
     GROUP BY day, service
@@ -260,13 +267,19 @@ def _legacy_openai_lines(keys: Keys) -> dict[tuple[str, str], float]:
     return lines
 
 
-def collect_openai(keys: Keys) -> tuple[int, int | None, str | None]:
+def collect_openai(keys: Keys, since: str | None = None) -> tuple[int, int | None, str | None]:
     # IMPORTANT: end_time MUST be in the future, otherwise OpenAI omits the
     # current (in-progress) day bucket from the response — this is why "today"
     # showed $0 even though the official OpenAI dashboard had usage. Using
     # +24h ensures the partial today bucket is included.
     end = _now_ts() + 24 * 3600
-    start = _openai_min_start()   # 최근 1년 창 (위 OA_LOOKBACK_DAYS 설명)
+    # since 달부터만 받는다(그 전은 확정 보관본). 단 OpenAI 1년 창보다 이를 수는 없다.
+    since_date = _since_date(since)
+    since_ts = int(datetime.fromisoformat(since_date).replace(tzinfo=timezone.utc).timestamp())
+    start = max(_openai_min_start(), since_ts)
+    if since_ts < start:
+        print(f"[oa] WARNING {since_date} 가 OpenAI 보관 기한(1년) 밖 — 확정 보관본이 빠진 달이 있다. "
+              f"{datetime.fromtimestamp(start, tz=timezone.utc):%Y-%m-%d} 부터만 받음 (app/settle.py)")
 
     # 어떤 api_key_id 들의 비용을 GPT Image 2 로 집계할지 결정한다.
     #
@@ -312,7 +325,7 @@ def collect_openai(keys: Keys) -> tuple[int, int | None, str | None]:
 
     # (예전엔 api_key_ids 필터 하한 2025-12-06 으로 고정했으나, 1년 창이 그 날짜를
     #  지나면서 400 이 났다 — 이제 1년 창 시작이 항상 그보다 늦다.)
-    print(f"[oa] start {datetime.fromtimestamp(start, tz=timezone.utc):%Y-%m-%d} (1-year API window)")
+    print(f"[oa] start {datetime.fromtimestamp(start, tz=timezone.utc):%Y-%m-%d}")
 
     # cost_by_line[(date, line_item)] = cost
     cost_by_line: dict[tuple[str, str], float] = {}
@@ -360,8 +373,10 @@ def collect_openai(keys: Keys) -> tuple[int, int | None, str | None]:
         print(f"[oa] usage/images skipped (non-critical): {type(e).__name__}: {e}")
 
     # ── 옛 조직 이력 병합 (같은 date+line_item 은 합산 — 덮어쓰면 손실) ──
+    # since 이전 날짜는 확정 보관본이 이미 갖고 있으므로 더하지 않는다.
     for lk, lv in _legacy_openai_lines(keys).items():
-        cost_by_line[lk] = cost_by_line.get(lk, 0.0) + lv
+        if lk[0] >= since_date:
+            cost_by_line[lk] = cost_by_line.get(lk, 0.0) + lv
     if cost_by_line:
         _mx = max(d for d, _ in cost_by_line)
         _mts = int(datetime.fromisoformat(_mx).replace(tzinfo=timezone.utc).timestamp())
@@ -554,12 +569,13 @@ def _bp_month_rows(ak: str, sk: str, month: str) -> tuple[list[dict], int | None
     return rows, last_ts
 
 
-def collect_byteplus(keys: Keys) -> tuple[int, int | None, str | None]:
+def collect_byteplus(keys: Keys, since: str | None = None) -> tuple[int, int | None, str | None]:
     """Seedream (BytePlus ModelArk 이미지 생성) 비용 수집.
 
-    매 실행: 당월(+월초 3일까지는 전월) 재조회 — BytePlus 분할청구 귀속이
-    ~1일 지연되므로 재조회로 과거 값이 자동 교정됨. 이전 달들은 DB에 남은
-    값 유지(청구 확정 후 불변). 최초 1회는 BP_BACKFILL_START부터 백필.
+    since 달부터 이번 달까지 청구월을 매 실행 다시 받는다. since 는 확정 보관본이
+    끝난 다음 달이고, 평소엔 이번 달 + 지난 2달이다(settle.LIVE_MONTHS).
+    BytePlus 는 귀속이 30분~1일 늦고 월말 정산분이 뒤늦게 붙는다 — 지난 달들을
+    계속 다시 받는 이유. (2026-07: 정산분을 놓친 채 굳어 $46.75, 실제 $198.97)
     """
     if not (keys.byteplus_ak and keys.byteplus_sk):
         print("[bp] no BytePlus keys — skipped")
@@ -568,48 +584,41 @@ def collect_byteplus(keys: Keys) -> tuple[int, int | None, str | None]:
         return 0, None, None
 
     now = datetime.now(timezone.utc) + timedelta(hours=8)  # BytePlus 청구일 경계(UTC+8) 근사
-    cur_month = now.strftime("%Y-%m")
-    # 당월 + 전월을 항상 재조회한다.
-    # BytePlus 는 비용 귀속이 30분~1일 지연되고 월말 정산분이 뒤늦게 붙는다.
-    # 예전엔 매월 1~3일에만 전월을 봤는데, 영속 DB(로컬)에서는 그 창을 놓치면
-    # 해당 월이 영구히 과소 집계로 굳어졌다. (2026-07: 로컬 $46.75 vs 실제 $198.97)
-    prev = (now.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
-    months = [prev, cur_month]
-
-    with conn() as c:
-        backfilled = get_meta(c, "bp_backfilled")
-    if not backfilled:
-        y, m = int(BP_BACKFILL_START[:4]), int(BP_BACKFILL_START[5:7])
-        months = []
-        while (y, m) <= (now.year, now.month):
-            months.append(f"{y}-{m:02d}")
-            m += 1
-            if m > 12:
-                m, y = 1, y + 1
-        print(f"[bp] first run — backfilling {months[0]}..{months[-1]}")
+    since_date = _since_date(since)
+    months = settle.months_range(since_date[:7], now.strftime("%Y-%m"))
+    print(f"[bp] months {months[0]}..{months[-1]}")
 
     rows_all: list[dict] = []
     last_ts = None
     for month in months:
         rows, ts = _bp_month_rows(keys.byteplus_ak, keys.byteplus_sk, month)
-        rows_all.extend(rows)
+        rows_all.extend(r for r in rows if r["date"] >= since_date)
         if ts and (last_ts is None or ts > last_ts):
             last_ts = ts
 
     with conn() as c:
         n = upsert_usage(c, rows_all)
         update_sync(c, "byteplus", _now_ts(), last_ts, "ok")
-        if not backfilled:
-            set_meta(c, "bp_backfilled", "1")
     return n, last_ts, None
 
 
 def run() -> dict:
     keys = load()
+    # 원본은 보관본이 없는 첫 달(since)부터만 받고, 보관된 달은 보관본 행을 쓴다(settle.py).
+    since, archived = settle.plan()
+    arch_rows = [r for rows in archived.values() for r in rows]
+    with conn() as c:   # 로컬 DB 는 영속 — since 이전의 옛 행을 비워 CI 와 같은 상태로
+        c.execute("DELETE FROM usage_daily WHERE date < ?", (f"{since}-01",))
+    if archived:
+        ms = sorted(archived)
+        print(f"[settled] 확정 보관본 {len(ms)}개월({ms[0]}..{ms[-1]}) · {len(arch_rows)}줄 "
+              f"→ 원본 조회는 {since} 부터")
+    else:
+        print(f"[settled] 확정 보관본 없음 → 원본 조회는 {since} 부터")
     out = {}
     for name, fn in (("gcp", collect_gcp), ("openai", collect_openai), ("byteplus", collect_byteplus)):
         try:
-            n, dts, _ = fn(keys)
+            n, dts, _ = fn(keys, since)
             out[name] = {"rows": n, "last_data_ts": dts, "status": "ok"}
             print(f"[{name}] ok rows={n} last_data_ts={dts}")
         except Exception as e:
@@ -619,6 +628,11 @@ def run() -> dict:
             with conn() as c:
                 update_sync(c, name, _now_ts(), None, "error", err[:500])
             out[name] = {"rows": 0, "status": "error", "error": err}
+    # 보관된 달은 방금 받은 원본 행(빈틈 때문에 다시 받은 경우)을 지우고 보관본으로 갈아 끼운다.
+    with conn() as c:
+        for m in archived:
+            c.execute("DELETE FROM usage_daily WHERE date LIKE ?", (f"{m}-%",))
+        upsert_usage(c, arch_rows)
     return out
 
 

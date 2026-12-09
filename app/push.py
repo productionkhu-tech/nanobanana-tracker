@@ -15,10 +15,10 @@ from keys import load
 REPO = Path(__file__).resolve().parent.parent
 
 DATA_JSON_REL = "docs/data.json"
-# CI만 data.json을 발행한다.
-#   CI  : 매 실행 빈 DB에서 전 기간을 새로 수집 → 항상 완전한 집계
-#   로컬: DB가 영속이라 과거 월이 갱신 안 될 수 있음(BytePlus는 당월만 재조회)
-#         → 로컬 빌드 결과를 올리면 과거 데이터가 과소 집계로 덮일 위험
+# CI만 data.json 과 확정 보관본(app/settled/*.json)을 쓴다.
+#   CI  : 매 실행 빈 DB 에 보관본 + 최근 달 원본 수집 → 항상 같은 규칙의 완전한 집계
+#   로컬: 키 · 시각 · 저장소 상태가 달라 같은 결과를 보장 못 함 → 로컬 빌드 결과는 올리지 않는다
+#         (보관본은 build.py 가 CI 에서만 쓴다. 로컬에서 보관본을 '지우는' push 는 허용 — 그 달을 다시 받게 하는 방법)
 # 로컬에서도 코드/HTML은 정상적으로 push 된다. data.json 은 다음 CI(5분)가 발행.
 IS_CI = bool(os.environ.get("GITHUB_ACTIONS") or os.environ.get("CI"))
 
