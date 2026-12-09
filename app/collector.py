@@ -36,6 +36,19 @@ def _now_ts() -> int:
     return int(time.time())
 
 
+# OpenAI Usage/Costs API 는 최근 1년치만 준다. 그보다 이른 start_time 은 400
+# ("Earliest supported start date: YYYY-MM-DD (UTC)"). 고정 시작일(2025-12-06)을 쓰던
+# 시절, 2026-12-07 에 그 날짜가 창 밖으로 밀려 GPT 수집이 통째로 멈췄다.
+# - UTC 자정 정렬: 1d 버킷이 start_time 기준으로 잘리므로 자정이 아니면 날짜가 어긋난다.
+# - 364일: 계산 직후 자정을 넘겨 요청이 가도 창 안에 있도록 하루 여유.
+# 이 창보다 오래된 날은 API 로 다시 못 받는다 → 옛 조직은 legacy_openai_costs.json 이 메운다.
+OA_LOOKBACK_DAYS = 364
+
+
+def _openai_min_start() -> int:
+    return (_now_ts() // 86400 - OA_LOOKBACK_DAYS) * 86400
+
+
 def collect_gcp(keys: Keys) -> tuple[int, int | None, str | None]:
     """Returns (rows_written, last_data_ts, error_msg)."""
     creds = service_account.Credentials.from_service_account_file(
@@ -199,10 +212,25 @@ def _legacy_openai_lines(keys: Keys) -> dict[tuple[str, str], float]:
     시작하기 때문에 이 병합이 없으면 과거 이력이 발행본에서 통째로 빠진다.
     """
     ids = [x.strip() for x in keys.openai_legacy_key_ids.split(",") if x.strip()]
+    snap = Path(__file__).resolve().parent / "legacy_openai_costs.json"
+    snap_rows = (json.loads(snap.read_text(encoding="utf-8")).get("rows", [])
+                 if snap.exists() else [])
     lines: dict[tuple[str, str], float] = {}
+
+    def _add_snapshot(before: str | None) -> int:
+        n = 0
+        for r in snap_rows:
+            if before is not None and r["date"] >= before:
+                continue
+            key = (r["date"], r.get("line_item") or "(unknown)")
+            lines[key] = lines.get(key, 0.0) + float(r["cost_usd"] or 0)
+            n += 1
+        return n
+
     if keys.openai_legacy_admin and ids:
+        win_start = _openai_min_start()
         try:
-            for b in _openai_paginate("costs", keys.openai_legacy_admin, 1764979200,
+            for b in _openai_paginate("costs", keys.openai_legacy_admin, win_start,
                                       _now_ts() + 24 * 3600, limit=180,
                                       group_by=["line_item"], api_key_ids=ids):
                 ts = b.get("start_time")
@@ -214,15 +242,18 @@ def _legacy_openai_lines(keys: Keys) -> dict[tuple[str, str], float]:
                     if v:
                         key = (date, res.get("line_item") or "(unknown)")
                         lines[key] = lines.get(key, 0.0) + v
-            print(f"[oa] legacy org live: {len(lines)} lines")
+            n_live = len(lines)
+            # 라이브는 최근 1년 창만 준다 — 창보다 이른 날은 스냅샷으로 채운다(겹침 없음).
+            win_day = datetime.fromtimestamp(win_start, tz=timezone.utc).strftime("%Y-%m-%d")
+            n_snap = _add_snapshot(before=win_day)
+            print(f"[oa] legacy org live: {n_live} lines"
+                  + (f" + snapshot before {win_day}: {n_snap} lines" if n_snap else ""))
             return lines
         except Exception as e:
+            lines.clear()
             print(f"[oa] legacy org live failed → snapshot: {type(e).__name__}: {str(e)[:100]}")
-    snap = Path(__file__).resolve().parent / "legacy_openai_costs.json"
-    if snap.exists():
-        for r in json.loads(snap.read_text(encoding="utf-8")).get("rows", []):
-            key = (r["date"], r.get("line_item") or "(unknown)")
-            lines[key] = lines.get(key, 0.0) + float(r["cost_usd"] or 0)
+    if snap_rows:
+        _add_snapshot(before=None)
         print(f"[oa] legacy org snapshot: {len(lines)} lines")
     else:
         print("[oa] legacy org: admin/snapshot 둘 다 없음 — 과거 이력 누락 위험!")
@@ -235,7 +266,7 @@ def collect_openai(keys: Keys) -> tuple[int, int | None, str | None]:
     # showed $0 even though the official OpenAI dashboard had usage. Using
     # +24h ensures the partial today bucket is included.
     end = _now_ts() + 24 * 3600
-    start = _now_ts() - 400 * 24 * 3600
+    start = _openai_min_start()   # 최근 1년 창 (위 OA_LOOKBACK_DAYS 설명)
 
     # 어떤 api_key_id 들의 비용을 GPT Image 2 로 집계할지 결정한다.
     #
@@ -279,13 +310,9 @@ def collect_openai(keys: Keys) -> tuple[int, int | None, str | None]:
     print(f"[oa] filtering costs by {len(key_ids)} api_key_id(s): "
           + ", ".join("…" + k[-4:] for k in key_ids))
 
-    # OpenAI's api_key_ids filter only works for time ranges starting on or after
-    # ~2025-12-05. Clamp start when we're using the filter. (GPT Image 2 launched
-    # 2026-04-21 so we lose no relevant data.)
-    MIN_START_WITH_FILTER = 1764979200  # 2025-12-05 UTC
-    if start < MIN_START_WITH_FILTER:
-        start = MIN_START_WITH_FILTER
-        print(f"[oa] clamped start to {datetime.fromtimestamp(start, tz=timezone.utc):%Y-%m-%d} (api_key filter limit)")
+    # (예전엔 api_key_ids 필터 하한 2025-12-06 으로 고정했으나, 1년 창이 그 날짜를
+    #  지나면서 400 이 났다 — 이제 1년 창 시작이 항상 그보다 늦다.)
+    print(f"[oa] start {datetime.fromtimestamp(start, tz=timezone.utc):%Y-%m-%d} (1-year API window)")
 
     # cost_by_line[(date, line_item)] = cost
     cost_by_line: dict[tuple[str, str], float] = {}
