@@ -113,6 +113,8 @@
   .hl-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:0 0;
     border-top:1px solid var(--line);padding-top:18px}
   @media (max-width:780px){.hl-grid{grid-template-columns:1fr;gap:18px;padding-top:18px}}
+  .hl-evikia{margin-top:16px;padding-top:14px;border-top:1px solid var(--line-2);color:var(--muted);font-size:12.5px;line-height:1.6}
+  .hl-evikia b{color:var(--text);font-weight:600}
   .hl-cell{padding:0 22px;border-right:1px solid var(--line);min-width:0}
   .hl-cell:first-child{padding-left:0}
   .hl-cell:last-child{border-right:0;padding-right:0}
@@ -334,6 +336,7 @@
             <div class="d" id="hl-year-range">—</div>
           </div>
         </div>
+        <div class="hl-evikia" id="hl-evikia" style="display:none"></div>
       </section>
 
       <div class="row two">
@@ -749,6 +752,7 @@
           <ul class="about-list">
             <li><b>Seedream 은 지난 날짜 값도 며칠간 조금씩 바뀝니다.</b> BytePlus가 이번 달 청구를 계속 다시 붙이기 때문입니다.</li>
             <li><b>이미지 장수는 Seedream 만 정확합니다.</b> GPT · NanoBanana 는 비용(토큰)만 나오며, GCP 청구의 "requests" 단위는 실제로는 토큰 수입니다.</li>
+            <li><b>이비키아 비용은 합계에 넣지 않습니다.</b> 같은 결제 계정을 쓰는 이비키아 프로젝트의 Seedream · Google 비용은 Overview 의 「이비키아」 줄에 따로 보입니다.</li>
             <li><b>쓰다 만 모델은 한 줄로 접힙니다.</b> 누적 $1 미만 · 이번 달 0인 모델은 「기타 (중단된 모델 N종)」으로 묶이고 금액은 합계에 그대로 있습니다.</li>
           </ul>
           <p class="about-note">소스 코드: <a href="https://github.com/productionkhu-tech/nanobanana-tracker" target="_blank">github.com/productionkhu-tech/nanobanana-tracker</a></p>
@@ -929,6 +933,15 @@ function renderOverview() {
   if ($('#hl-year-range') && d.year_start_date && d.today_date) {
     $('#hl-year-range').textContent = `${d.year_start_date} ~ ${d.today_date}`;
   }
+
+  // 이비키아 — 위 합계에 안 들어간 별도 금액 (build.py build_evikia)
+  const ev = d.evikia, evEl = $('#hl-evikia');
+  if (ev && ev.totals.year.cost >= 0.005) {
+    const m = ev.totals.month, y = ev.totals.year;
+    evEl.innerHTML = `이비키아 — 위 금액과 별도 · 이번 달 <b>${fmtT(m, fx)}</b> `
+      + `(Seedream ${fmt(m.seed, fx, m.seed_krw)} · Google ${fmt(m.nano, fx, m.nano_krw)}) · 올해 <b>${fmtT(y, fx)}</b>`;
+    evEl.style.display = '';
+  } else evEl.style.display = 'none';
 
   // 이번 달 누적(1~N일)은 '지난달 같은 1~N일'과 비교해야 의미가 있다.
   // 지난달 '전체'와 비교하면 월초엔 항상 -90%대가 나와 비교가 성립하지 않음.

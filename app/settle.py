@@ -15,7 +15,8 @@
     그 달 값이 직전 발행본과 같음(서로 다른 두 번의 수집이 같은 값 = 확정).
     하나라도 어긋나면 이번엔 쓰지 않고 다음 실행(5분 뒤)에 다시 본다.
   * 보관 범위 = 대시보드가 세는 행만. 저장소가 공개라서 발행 범위를 넓히지 않는다.
-    (GCP 는 studiofreewillusion-ta 프로젝트의 Gemini API · Vertex AI, OpenAI 는 build.is_counted_line, BytePlus 는 전부.
+    (이비키아 몫은 '<소스>_evikia' 로 갈라 같이 담는다 — 합계에는 안 들어간다.
+     GCP 는 studiofreewillusion-ta 프로젝트의 Gemini API · Vertex AI, OpenAI 는 build.is_counted_line, BytePlus 는 전부.
      원화 환산용 GCP 환율은 달 단위 고정이라 이 행들만으로 같은 값이 나온다 — 2026-12-10 확인)
 
 보관본을 고쳐야 할 때
@@ -121,7 +122,7 @@ def freeze_candidates() -> list[str]:
 def in_scope(row) -> bool:
     """대시보드가 실제로 세는 행인가 — build.py 의 소스별 필터와 같은 규칙."""
     import build   # build 가 settle 을 쓰므로 순환 import 를 피해 여기서 읽는다
-    src, cat = row["source"], row["category"]
+    src, cat = row["source"].removesuffix("_evikia"), row["category"]   # 이비키아 몫도 같은 규칙으로 보관
     if src == "gcp":
         return cat in build.NANOBANANA_SERVICES
     if src == "openai":

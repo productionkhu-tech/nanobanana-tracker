@@ -83,6 +83,7 @@ def today_str_for_source(source: str) -> str:
     OpenAI rows are bucketed in UTC (matches OpenAI Admin API).
     BytePlus rows are bucketed in the provider's billing day (~UTC+8).
     """
+    source = source.removesuffix("_evikia")
     if source == "gcp":
         return pacific_today_str()
     if source == "byteplus":
@@ -352,6 +353,27 @@ def build_source_view(rows, source, include_pred, normalize_cat, primary_label, 
     }
 
 
+def build_evikia(nano: dict, seed: dict) -> dict:
+    """이비키아 줄 — 우리 합계(totals_combined · sources)와 **별도**. 구글(Gemini · Vertex) + Seedream.
+
+    GPT Image 는 우리 키 ID 로만 세서(collector) 이비키아 몫이 애초에 없다.
+    """
+    def pair(k):
+        n, s = nano["totals"][k], seed["totals"][k]
+        return {"cost": round(n["cost"] + s["cost"], 4), "krw": round(n["krw"] + s["krw"], 2),
+                "nano": n["cost"], "nano_krw": n["krw"], "seed": s["cost"], "seed_krw": s["krw"]}
+    nm, sm = ({m["month"]: m for m in v["monthly"]} for v in (nano, seed))
+    zero = {"cost": 0.0, "krw": 0.0}
+    monthly = []
+    for m in sorted(set(nm) | set(sm)):
+        n, s = nm.get(m, zero), sm.get(m, zero)
+        if n["cost"] or s["cost"]:
+            monthly.append({"month": m, "nano": n["cost"], "seed": s["cost"],
+                            "total": round(n["cost"] + s["cost"], 4), "nano_krw": n["krw"],
+                            "seed_krw": s["krw"], "total_krw": round(n["krw"] + s["krw"], 2)})
+    return {"totals": {k: pair(k) for k in ("month", "last_month", "year")}, "monthly": monthly}
+
+
 def _freeze_settled(rows, prev, sync, views: dict, any_carried: bool) -> None:
     """확정된 달을 app/settled/YYYY-MM.json 으로 보관한다 (CI 만). 규칙은 settle.py.
 
@@ -454,6 +476,15 @@ def main() -> None:
         include_pred=lambda cat, date: True,
         normalize_cat=consolidate_seedream_model,
         primary_label="Seedream", fx_for=fx_for))
+
+    # 이비키아 — 합계와 별도. 한 소스라도 이번에 못 받았으면 직전 값을 둔다(반쪽 금액을 내지 않는다).
+    if (nano_carried or seed_carried) and prev and prev.get("evikia"):
+        evikia = prev["evikia"]
+    else:
+        evikia = build_evikia(*(build_source_view(
+            rows, source=s, include_pred=p, normalize_cat=n, primary_label="이비키아", fx_for=fx_for)
+            for s, p, n in (("gcp_evikia", lambda cat, date: cat in NANOBANANA_SERVICES, lambda cat: cat),
+                            ("byteplus_evikia", lambda cat, date: True, consolidate_seedream_model))))
 
     # 소스별 '마지막 성공 수집 시각'. 정상 수집이면 지금, carry-forward면 직전
     # 발행본의 값을 계승 → "언제부터 갱신 지연 중"인지 대시보드가 표시할 수 있음.
@@ -589,6 +620,7 @@ def main() -> None:
             "seedream":   {**seed, "tag_color": "#2563eb", "carried_forward": seed_carried,
                            "last_ok_ts": seed_ok_ts},
         },
+        "evikia": evikia,      # 위 합계 어디에도 안 들어간 별도 금액
         "notes": {
             "currency": "USD 정가(list) 기준 — Free Tier 차감 전 사용량 측정값",
             "fx": "1 USD ≈ 1,450원으로 환산 (실제 GCP 청구 KRW와 환율·세금으로 다를 수 있음)",

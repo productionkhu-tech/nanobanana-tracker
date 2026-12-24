@@ -26,6 +26,15 @@ GCP_BILLING_TABLE = (
 # 위 테이블은 '결제 계정' 단위라 같은 계정에 연결된 모든 프로젝트의 비용이 들어온다.
 # 이 필터가 없으면 다른 프로젝트의 Gemini · Vertex 비용이 NanoBanana 로 잡힌다.
 GCP_USAGE_PROJECT = "studiofreewillusion-ta"
+# 이비키아는 버리지 않고 **따로** 센다 — source 이름을 '<소스>_evikia' 로 갈라 저장해 우리 합계에는
+# 안 들어가고, build.py 가 '이비키아' 줄로만 보인다(2026-12-25 사용자: "뺀다기보단 분리").
+GCP_EVIKIA_PROJECT = "studiofreewillusion-evikia"
+
+
+def is_evikia_bp(project: str | None) -> bool:
+    """BytePlus 청구 줄의 Project 가 이비키아인가 — 'evikia' · 'evikia_dev_stg' …"""
+    return (project or "").strip().lower().startswith("evikia")
+
 
 # ── BytePlus (Seedream) ──
 BP_HOST = "open.byteplusapi.com"
@@ -81,6 +90,7 @@ def collect_gcp(keys: Keys, since: str | None = None) -> tuple[int, int | None, 
     sql = f"""
     SELECT
       CAST(DATE(usage_start_time, 'America/Los_Angeles') AS STRING) AS day,
+      project.id AS project,
       service.description AS service,
       SUM(SAFE_DIVIDE(CAST(cost AS NUMERIC), currency_conversion_rate)) AS cost_usd,
       SUM(SAFE_DIVIDE(CAST(cost AS NUMERIC), currency_conversion_rate)) AS gross_cost,
@@ -88,10 +98,10 @@ def collect_gcp(keys: Keys, since: str | None = None) -> tuple[int, int | None, 
     FROM `{GCP_BILLING_TABLE}`
     WHERE usage_start_time >= TIMESTAMP_SUB(TIMESTAMP('{since_date}'), INTERVAL 1 DAY)
       AND DATE(usage_start_time, 'America/Los_Angeles') >= '{since_date}'
-      AND project.id = '{GCP_USAGE_PROJECT}'
+      AND project.id IN ('{GCP_USAGE_PROJECT}', '{GCP_EVIKIA_PROJECT}')
       AND currency_conversion_rate IS NOT NULL
       AND currency_conversion_rate > 0
-    GROUP BY day, service
+    GROUP BY day, project, service
     ORDER BY day DESC, service
     """
 
@@ -99,8 +109,9 @@ def collect_gcp(keys: Keys, since: str | None = None) -> tuple[int, int | None, 
     latest_day = None
     for row in client.query(sql).result():
         day = row["day"]
+        ours = row["project"] == GCP_USAGE_PROJECT
         rows_out.append({
-            "source": "gcp",
+            "source": "gcp" if ours else "gcp_evikia",
             "category": row["service"] or "(unknown)",
             "date": day,
             "request_count": None,
@@ -109,7 +120,7 @@ def collect_gcp(keys: Keys, since: str | None = None) -> tuple[int, int | None, 
             "gross_cost": float(row["gross_cost"] or 0),
             "cost_krw": float(row["cost_krw"] or 0),
         })
-        if latest_day is None or day > latest_day:
+        if ours and (latest_day is None or day > latest_day):
             latest_day = day
 
     last_data_ts = None
@@ -509,8 +520,12 @@ def _bp_scan_once(ak: str, sk: str, month: str) -> tuple[int | None, list[dict]]
     return total, out
 
 
-def _bp_month_rows(ak: str, sk: str, month: str) -> tuple[list[dict], int | None]:
+def _bp_month_rows(ak: str, sk: str, month: str,
+                   evikia_out: list[dict] | None = None) -> tuple[list[dict], int | None]:
     """한 달치 Seedream(이미지 생성) 청구 라인 → (date, model)별 usage_daily 행.
+
+    돌려주는 행은 **우리 것만**이다. 이비키아 몫(is_evikia_bp)은 evikia_out 을 주면 거기에
+    source='byteplus_evikia' 행으로 담는다.
 
     라인은 반드시 SplitBillDetailId 로 합집합한다. 당월은 조회하는 사이에도 새
     라인이 앞쪽에 끼어들어 offset 페이지가 밀리고, 같은 라인이 두 페이지에 걸쳐
@@ -537,7 +552,7 @@ def _bp_month_rows(ak: str, sk: str, month: str) -> tuple[list[dict], int | None
                 f"byteplus {month}: 고유 라인 {len(lines)}/{total} — "
                 f"(허용오차 {tolerance}) 부분 데이터이므로 중단")
 
-    agg: dict[tuple[str, str], dict] = {}
+    agg: dict[tuple[str, str, str], dict] = {}
     latest_date = None
     for it in lines.values():
         if (it.get("Product") or "") != BP_IMAGE_PRODUCT:
@@ -545,7 +560,8 @@ def _bp_month_rows(ak: str, sk: str, month: str) -> tuple[list[dict], int | None
         d_raw = str(it.get("ExpenseTime") or "")[:10]
         date = d_raw if len(d_raw) == 10 and d_raw[:4].isdigit() else f"{month}-01"
         model = it.get("ConfigName") or "(unknown)"
-        key = (date, model)
+        source = "byteplus_evikia" if is_evikia_bp(it.get("Project")) else "byteplus"
+        key = (source, date, model)
         if key not in agg:
             agg[key] = {"cost": 0.0, "posttax": 0.0, "count": 0}
         # ★ 보고 기준은 세전(PretaxAmount) — 인보이스 "Amount(pre-tax)" 이고,
@@ -554,18 +570,21 @@ def _bp_month_rows(ak: str, sk: str, month: str) -> tuple[list[dict], int | None
         agg[key]["cost"] += float(it.get("PretaxAmount") or 0)       # 표시 기준
         agg[key]["posttax"] += float(it.get("PosttaxAmount") or 0)   # 참고용(실지불)
         agg[key]["count"] += 1
-        if latest_date is None or date > latest_date:
+        if source == "byteplus" and (latest_date is None or date > latest_date):
             latest_date = date
 
     rows = [{
-        "source": "byteplus",
+        "source": source,
         "category": model,
         "date": date,
         "request_count": v["count"],
         "image_count": None,
         "cost_usd": round(v["cost"], 6),       # 세전 (표시 기준)
         "gross_cost": round(v["posttax"], 6),  # 세후 (참고)
-    } for (date, model), v in agg.items()]
+    } for (source, date, model), v in agg.items()]
+    if evikia_out is not None:
+        evikia_out.extend(r for r in rows if r["source"] == "byteplus_evikia")
+    rows = [r for r in rows if r["source"] == "byteplus"]
 
     last_ts = None
     if latest_date:
@@ -595,12 +614,16 @@ def collect_byteplus(keys: Keys, since: str | None = None) -> tuple[int, int | N
     rows_all: list[dict] = []
     last_ts = None
     for month in months:
-        rows, ts = _bp_month_rows(keys.byteplus_ak, keys.byteplus_sk, month)
-        rows_all.extend(r for r in rows if r["date"] >= since_date)
+        evikia: list[dict] = []
+        rows, ts = _bp_month_rows(keys.byteplus_ak, keys.byteplus_sk, month, evikia)
+        rows_all.extend(r for r in rows + evikia if r["date"] >= since_date)
         if ts and (last_ts is None or ts > last_ts):
             last_ts = ts
 
     with conn() as c:
+        # 로컬 DB 는 영속이다 — 이비키아로 옮겨 간 줄이 옛 'byteplus' 행으로 남지 않게 받은 기간을 비우고 넣는다.
+        c.execute("DELETE FROM usage_daily WHERE source IN ('byteplus', 'byteplus_evikia') AND date >= ?",
+                  (since_date,))
         n = upsert_usage(c, rows_all)
         update_sync(c, "byteplus", _now_ts(), last_ts, "ok")
     return n, last_ts, None
