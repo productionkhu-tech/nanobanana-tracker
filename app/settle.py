@@ -15,7 +15,7 @@
     그 달 값이 직전 발행본과 같음(서로 다른 두 번의 수집이 같은 값 = 확정).
     하나라도 어긋나면 이번엔 쓰지 않고 다음 실행(5분 뒤)에 다시 본다.
   * 보관 범위 = 대시보드가 세는 행만. 저장소가 공개라서 발행 범위를 넓히지 않는다.
-    (GCP 는 Gemini API · Vertex AI, OpenAI 는 build.is_counted_line, BytePlus 는 전부.
+    (GCP 는 studiofreewillusion-ta 프로젝트의 Gemini API · Vertex AI, OpenAI 는 build.is_counted_line, BytePlus 는 전부.
      원화 환산용 GCP 환율은 달 단위 고정이라 이 행들만으로 같은 값이 나온다 — 2026-12-10 확인)
 
 보관본을 고쳐야 할 때

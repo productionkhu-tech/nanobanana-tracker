@@ -23,6 +23,9 @@ GCP_BILLING_TABLE = (
     "studiofreewillusion-ta.nanobananaTA."
     "gcp_billing_export_resource_v1_01432A_47DF68_7BCECB"
 )
+# 위 테이블은 '결제 계정' 단위라 같은 계정에 연결된 모든 프로젝트의 비용이 들어온다.
+# 이 필터가 없으면 다른 프로젝트의 Gemini · Vertex 비용이 NanoBanana 로 잡힌다.
+GCP_USAGE_PROJECT = "studiofreewillusion-ta"
 
 # ── BytePlus (Seedream) ──
 BP_HOST = "open.byteplusapi.com"
@@ -85,6 +88,7 @@ def collect_gcp(keys: Keys, since: str | None = None) -> tuple[int, int | None, 
     FROM `{GCP_BILLING_TABLE}`
     WHERE usage_start_time >= TIMESTAMP_SUB(TIMESTAMP('{since_date}'), INTERVAL 1 DAY)
       AND DATE(usage_start_time, 'America/Los_Angeles') >= '{since_date}'
+      AND project.id = '{GCP_USAGE_PROJECT}'
       AND currency_conversion_rate IS NOT NULL
       AND currency_conversion_rate > 0
     GROUP BY day, service
