@@ -439,15 +439,19 @@ def main() -> None:
         pass
 
     def view_or_carry(source_key, prev_key, build_fn):
-        """수집 실패로 이 소스의 rows가 0인데 직전 data.json에 유효 데이터가 있으면
+        """이번 실행에서 이 소스를 못 받았는데 직전 data.json에 유효 데이터가 있으면
         직전 뷰를 그대로 유지(carry-forward). 일시 API 장애 때 $0으로 덮어써
-        사용량이 '사라져 보이는' 사고 방지 (2026-07-21 OpenAI timeout 사고)."""
+        사용량이 '사라져 보이는' 사고 방지 (2026-07-21 OpenAI timeout 사고).
+
+        실패 여부는 sync_log 로 본다 — 행이 있는지만 보면 안 된다. 확정 보관본(settled)의 옛 달
+        행이 늘 있어서, 수집이 실패해도 '행 있음'이 돼 이번 달이 $0 으로 나갔다(2026-12-10~25)."""
+        failed = (sync.get(source_key) or {}).get("status") != "ok"
         has_rows = any(r["source"] == source_key for r in rows)
-        if not has_rows and prev:
+        if (failed or not has_rows) and prev:
             prev_src = (prev.get("sources") or {}).get(prev_key) or {}
             prev_year = ((prev_src.get("totals") or {}).get("year") or {}).get("cost", 0)
             if prev_year and prev_year > 0:
-                print(f"[build] {prev_key}: no fresh rows — carrying forward previous data "
+                print(f"[build] {prev_key}: 이번 수집 실패 — carrying forward previous data "
                       f"(year=${prev_year})")
                 keep = {k: prev_src[k] for k in
                         ("primary_label", "totals", "category_table", "daily", "monthly",
@@ -456,7 +460,17 @@ def main() -> None:
                 return keep, True
         return build_fn(), False
 
-    fx_for, fx_month_rate = build_fx_map(rows, fx_rate)
+    # 구글을 못 받은 실행: 보관본의 옛 달 환율로 이번 달 GPT · Seedream 원화를 셈하지 않게 직전 발행본의 환율을 쓴다.
+    fx_rows = rows
+    if (sync.get("gcp") or {}).get("status") != "ok" and prev:
+        have = {r["date"] for r in rows if r["source"] == "gcp"}
+        fx_rows = list(rows) + [
+            {"source": "gcp", "date": x["date"], "cost_usd": x["cost"], "cost_krw": x.get("krw")}
+            for x in ((prev.get("sources") or {}).get("nanobanana") or {}).get("daily") or []
+            if x["date"] not in have]
+        if fx_source == "fallback" and prev.get("approx_krw_per_usd"):
+            fx_rate, fx_source = float(prev["approx_krw_per_usd"]), prev.get("fx_source", fx_source)
+    fx_for, fx_month_rate = build_fx_map(fx_rows, fx_rate)
     if fx_month_rate:
         _ms = sorted(fx_month_rate)
         print(f"[build] fx 월별 환율 {len(_ms)}개월: "
