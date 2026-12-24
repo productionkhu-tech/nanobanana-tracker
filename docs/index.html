@@ -18,6 +18,7 @@
     --nano:#7c3aed; --nano-soft:#f3eeff;
     --gpt:#10a37f;  --gpt-soft:#dcf6e8;
     --seed:#2563eb; --seed-soft:#dbeafe;
+    --etc:#b45309;  --etc-soft:#fdf0dc;
     --highlight:#fff3e6;
 
     --sans:'Inter',-apple-system,'Segoe UI',Roboto,'Apple SD Gothic Neo','Pretendard','Malgun Gothic',sans-serif;
@@ -143,6 +144,11 @@
   .card-head .tag.nano{background:var(--nano-soft);color:var(--nano)}
   .card-head .tag.gpt{background:var(--gpt-soft);color:var(--gpt)}
   .card-head .tag.seed{background:var(--seed-soft);color:var(--seed)}
+  .card-head .tag.etc{background:var(--etc-soft);color:var(--etc)}
+  /* 그 외 업체(앱 기록)는 쓴 금액이 생기기 전까지 화면에 나오지 않는다 */
+  body:not(.has-etc) .etc-only{display:none !important}
+  .etc-note{margin-top:14px;padding-top:12px;border-top:1px solid var(--line-2);color:var(--muted);font-size:12.5px;line-height:1.6}
+  .etc-note b{color:var(--text);font-weight:600}
   .card-body{padding:18px 22px}
 
   .seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;
@@ -230,6 +236,7 @@
   .card.about .tag.nano{background:var(--nano-soft);color:var(--nano)}
   .card.about .tag.gpt{background:var(--gpt-soft);color:var(--gpt)}
   .card.about .tag.seed{background:var(--seed-soft);color:var(--seed)}
+  .card.about .tag.etc{background:var(--etc-soft);color:var(--etc)}
   .about-table{width:100%;border-collapse:collapse;font-size:13px;min-width:720px}
   .about-table th{text-align:left;color:var(--dim);font-size:10.5px;font-family:var(--mono);font-weight:600;
     text-transform:uppercase;letter-spacing:.04em;padding:0 12px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
@@ -277,6 +284,7 @@
       <div class="nav-item"     data-tab="nano"><span class="chev">·</span>nanobanana</div>
       <div class="nav-item"     data-tab="openai"><span class="chev">·</span>gpt image</div>
       <div class="nav-item"     data-tab="seed"><span class="chev">·</span>seedream</div>
+      <div class="nav-item etc-only" data-tab="etc"><span class="chev">·</span>그 외 업체</div>
       <div class="nav-item"     data-tab="reports"><span class="chev">·</span>reports</div>
       <div class="nav-item"     data-tab="about"><span class="chev">·</span>about</div>
     </nav>
@@ -293,7 +301,7 @@
       <div class="page-head">
         <div>
           <h2>Overview</h2>
-          <div class="pageinfo">세 소스 합산 · 30초마다 자동 갱신</div>
+          <div class="pageinfo">모든 소스 합산 · 30초마다 자동 갱신</div>
         </div>
         <div class="head-actions">
           <div class="ccy" id="ccy"><button data-c="USD" class="on">USD</button><button data-c="KRW">KRW</button></div>
@@ -355,6 +363,7 @@
               <span><span class="sw" style="background:var(--nano)"></span>NanoBanana</span>
               <span><span class="sw" style="background:var(--gpt)"></span>GPT Image</span>
               <span><span class="sw" style="background:var(--seed)"></span>Seedream</span>
+              <span class="etc-only"><span class="sw" style="background:var(--etc)"></span>그 외 업체</span>
             </div>
             <div class="chart-wrap"><canvas id="chart-overview"></canvas></div>
           </div>
@@ -413,6 +422,19 @@
           </div>
         </section>
       </div>
+
+      <section class="card etc-only" style="margin-top:18px">
+        <div class="card-head"><span class="tag etc">그 외 업체</span><h3>FLUX · Recraft · Ideogram · Muse (앱 기록 기준)</h3></div>
+        <div class="card-body">
+          <div class="stale-note" id="stale-ov-etc" style="display:none"></div>
+          <div class="num-strip">
+            <div class="num"><div class="l">today</div><div class="v" id="ov-etc-today">—</div><div class="k" id="ov-etc-today-alt">—</div></div>
+            <div class="num"><div class="l">this month</div><div class="v" id="ov-etc-month">—</div><div class="k" id="ov-etc-month-alt">—</div></div>
+            <div class="num"><div class="l">올해 누적 (YTD)</div><div class="v" id="ov-etc-year">—</div><div class="k" id="ov-etc-year-alt">—</div></div>
+          </div>
+          <div class="etc-note" id="ov-etc-note"></div>
+        </div>
+      </section>
     </section>
 
     <!-- ===== NANOBANANA ===== -->
@@ -547,6 +569,51 @@
       </section>
     </section>
 
+    <!-- ===== 그 외 업체 (앱 기록) ===== -->
+    <section class="tab" id="tab-etc">
+      <div class="page-head">
+        <div><h2>FLUX · Recraft · Ideogram · Muse</h2><div class="pageinfo">사내 이미지 앱이 남긴 장당 비용 기록 기준 · 앱 밖에서 쓴 금액은 포함되지 않음</div></div>
+        <div class="head-actions">
+          <div class="ccy ccy-mirror"><button data-c="USD" class="on">USD</button><button data-c="KRW">KRW</button></div>
+          <span class="status status-mirror"><span class="dot"></span>Live</span>
+        </div>
+      </div>
+      <section class="card">
+        <div class="card-head"><span class="tag etc">그 외 업체</span><h3>요약</h3></div>
+        <div class="card-body">
+          <div class="stale-note" id="stale-e" style="display:none"></div>
+          <div class="num-strip">
+            <div class="num"><div class="l">today</div><div class="v" id="e-today">—</div><div class="k" id="e-today-alt">—</div><div class="d" id="e-today-d">—</div></div>
+            <div class="num"><div class="l">this month</div><div class="v" id="e-month">—</div><div class="k" id="e-month-alt">—</div><div class="d" id="e-month-d">—</div></div>
+            <div class="num"><div class="l">올해 누적 (YTD)</div><div class="v" id="e-year">—</div><div class="k" id="e-year-alt">—</div></div>
+          </div>
+          <div class="etc-note" id="e-note" style="display:none"></div>
+        </div>
+      </section>
+      <section class="card" style="margin-top:18px">
+        <div class="card-head">
+          <h3>일별 비용</h3>
+          <div class="seg" id="seg-etc">
+            <button data-r="7" class="on">7일</button>
+            <button data-r="30">30일</button>
+            <button data-r="90">90일</button>
+            <button data-r="365">12개월</button>
+          </div>
+        </div>
+        <div class="card-body"><div class="chart-wrap"><canvas id="chart-etc"></canvas></div></div>
+      </section>
+      <section class="card" style="margin-top:18px">
+        <div class="card-head"><h3>모델별 사용 (정렬: 누적 내림차순)</h3>
+          <button class="btn" style="margin-left:auto" id="csv-etc-cat">CSV 내보내기</button></div>
+        <div class="card-body">
+          <table class="cat">
+            <thead><tr><th>업체 · 모델</th><th class="num">today</th><th class="num">this month</th><th class="num">total</th><th class="num">last 30d</th></tr></thead>
+            <tbody id="tbl-etc"></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
     <!-- ===== REPORTS ===== -->
     <section class="tab" id="tab-reports">
       <div class="page-head">
@@ -577,6 +644,7 @@
                 <th class="num" data-sort="nano">NanoBanana<span class="ord"></span></th>
                 <th class="num" data-sort="gpt">GPT Image<span class="ord"></span></th>
                 <th class="num" data-sort="seed">Seedream<span class="ord"></span></th>
+                <th class="num etc-only" data-sort="etc" title="FLUX · Recraft · Ideogram · Muse">그 외 업체<span class="ord"></span></th>
                 <th class="num" data-sort="total">합계<span class="ord"></span></th>
               </tr></thead>
               <tbody id="tbl-monthly"></tbody>
@@ -599,6 +667,7 @@
                 <th class="num" data-sort="nano">NanoBanana<span class="ord"></span></th>
                 <th class="num" data-sort="gpt">GPT Image<span class="ord"></span></th>
                 <th class="num" data-sort="seed">Seedream<span class="ord"></span></th>
+                <th class="num etc-only" data-sort="etc" title="FLUX · Recraft · Ideogram · Muse">그 외 업체<span class="ord"></span></th>
                 <th class="num" data-sort="total">합계<span class="ord"></span></th>
               </tr></thead>
               <tbody id="tbl-weekly"></tbody>
@@ -626,6 +695,7 @@
                 <th class="num" data-sort="nano">NanoBanana<span class="ord"></span></th>
                 <th class="num" data-sort="gpt">GPT Image<span class="ord"></span></th>
                 <th class="num" data-sort="seed">Seedream<span class="ord"></span></th>
+                <th class="num etc-only" data-sort="etc" title="FLUX · Recraft · Ideogram · Muse">그 외 업체<span class="ord"></span></th>
                 <th class="num" data-sort="total">합계<span class="ord"></span></th>
               </tr></thead>
               <tbody id="tbl-daily"></tbody>
@@ -660,7 +730,7 @@
 
       <!-- 1. 소스별 기준 -->
       <section class="card about">
-        <div class="card-head"><h3>소스별 기준</h3><span class="about-sub">세 소스는 청구 체계가 달라 기준도 다릅니다 · 월·연 합계는 각 청구서와 1:1</span></div>
+        <div class="card-head"><h3>소스별 기준</h3><span class="about-sub">소스마다 청구 체계가 달라 기준도 다릅니다 · 월·연 합계는 각 청구서와 1:1</span></div>
         <div class="card-body">
           <table class="about-table">
             <thead>
@@ -691,6 +761,14 @@
                 <td>UTC+8</td>
                 <td>30분~1일</td>
               </tr>
+              <tr class="etc-only">
+                <td><span class="tag etc">그 외 업체</span></td>
+                <td>사내 이미지 앱 기록<br><span class="about-dim">FLUX · Recraft · Ideogram · Muse</span></td>
+                <td>업체가 이미지마다 알려 준 차감액(Muse 는 장당 단가)을 앱이 기록한 값. 청구서가 아니므로 앱 밖에서 쓴 금액은 빠집니다</td>
+                <td>USD</td>
+                <td>UTC</td>
+                <td>수 분</td>
+              </tr>
             </tbody>
           </table>
           <p class="about-note">같은 시각에도 소스별 「오늘」이 서로 다른 날짜일 수 있습니다. 각 카드의 TODAY 라벨에 실제 기준일을 함께 표시하며, 일 단위 표에서는 소스 간 최대 하루 차이가 납니다.</p>
@@ -707,7 +785,7 @@
               <p>GCP가 원화로 청구하므로, 그 달 GCP가 실제 적용한 환율이 반영된 청구액을 그대로 보여 줍니다. 과거 달도 GCP 청구서와 1:1로 일치합니다.</p>
             </div>
             <div class="about-item">
-              <div class="about-item-h"><span class="tag gpt">GPT Image</span><span class="tag seed">Seedream</span><span class="about-kind">추정값</span></div>
+              <div class="about-item-h"><span class="tag gpt">GPT Image</span><span class="tag seed">Seedream</span><span class="tag etc etc-only">그 외 업체</span><span class="about-kind">추정값</span></div>
               <p>달러로 청구되므로 원화는 참고값입니다. 그날(없으면 그 달) GCP가 실제 적용한 환율로 환산합니다. 기준: <code id="fx-source">gcp_billing_export</code> · 현재 1 USD = <b id="fx-rate">—</b>원</p>
             </div>
           </div>
@@ -734,13 +812,13 @@
         <div class="card-body">
           <ol class="about-flow">
             <li><b>cron-job.org</b><span>5분마다 GitHub에 신호 (<code>repository_dispatch</code>)</span></li>
-            <li><b>GitHub Actions</b><span>세 소스 조회 → 집계 → <code>data.json</code> 발행 (자체 스케줄은 백업)</span></li>
+            <li><b>GitHub Actions</b><span>소스별 조회 → 집계 → <code>data.json</code> 발행 (자체 스케줄은 백업)</span></li>
             <li><b>대시보드</b><span>30초마다 자동 새로고침 · 새 데이터 도착 시 펄스</span></li>
           </ol>
           <ul class="about-list">
             <li>「방금 쓴 사용량」이 화면에 오기까지는 <b>소스별 원본 지연 + 최대 5분</b>이 걸립니다.</li>
             <li>오른쪽 위 상태 핀: <span class="about-pin good"></span>정상 · <span class="about-pin warn"></span>8분 초과(갱신 늦어짐) · <span class="about-pin bad"></span>20분 초과(cron 멈춤 의심). 노랑·빨강이면 cron-job.org → GitHub Actions 순으로 확인합니다.</li>
-            <li>세 소스의 수집 시각은 한 실행에서 통합되어 동일하게 표시됩니다.</li>
+            <li>모든 소스의 수집 시각은 한 실행에서 통합되어 동일하게 표시됩니다.</li>
           </ul>
         </div>
       </section>
@@ -767,6 +845,8 @@
 const NANO = '#7c3aed', NANO_FILL = 'rgba(124,58,237,.10)';
 const GPT  = '#10a37f', GPT_FILL  = 'rgba(16,163,127,.10)';
 const SEED = '#2563eb', SEED_FILL = 'rgba(37,99,235,.10)';
+const ETC  = '#b45309', ETC_FILL  = 'rgba(180,83,9,.10)';
+const ETC_LABEL = '그 외 업체';
 const REFETCH_MS = 30_000;
 
 const $  = (s) => document.querySelector(s);
@@ -786,7 +866,10 @@ let charts = {};
 let lastData = null;
 let lastSeenGen = null;
 let prevValues = {};
-let ranges = { 'chart-overview': 7, 'chart-nano': 7, 'chart-openai': 7, 'chart-seed': 7 };
+let ranges = { 'chart-overview': 7, 'chart-nano': 7, 'chart-openai': 7, 'chart-seed': 7, 'chart-etc': 7 };
+
+// 그 외 업체(FLUX · Recraft · Ideogram · Muse)는 금액이 생긴 뒤에만 보인다 — 그 전엔 $0 칸만 늘어난다.
+const hasEtc = () => (lastData?.sources?.etc?.monthly || []).some(m => m.cost > 0);
 
 const usd = (n) => '$' + (Math.round((n||0)*100)/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 const krw = (n, fx) => '₩' + Math.round((n||0)*fx).toLocaleString('ko-KR');
@@ -964,6 +1047,8 @@ function renderOverview() {
       borderWidth:2, pointRadius: series.length<=30?2:0, pointHoverRadius:4, fill:'origin', tension:.25 },
     { label:'Seedream', data: series.map(s=>pickVal(s,'seed','seed_krw')), borderColor: SEED, backgroundColor: SEED_FILL,
       borderWidth:2, pointRadius: series.length<=30?2:0, pointHoverRadius:4, fill:'origin', tension:.25 },
+    ...(hasEtc() ? [{ label:ETC_LABEL, data: series.map(s=>pickVal(s,'etc','etc_krw')), borderColor: ETC, backgroundColor: ETC_FILL,
+      borderWidth:2, pointRadius: series.length<=30?2:0, pointHoverRadius:4, fill:'origin', tension:.25 }] : []),
   ]);
 
   renderSourceShare();
@@ -981,10 +1066,32 @@ function renderOverview() {
   set('ov-nano', d.sources.nanobanana);
   set('ov-oa',   d.sources.openai);
   set('ov-seed', d.sources.seedream);
+  set('ov-etc',  d.sources.etc);
+  renderEtcNote('ov-etc-note', true);
 
   renderStaleNote('stale-ov-nano', d.sources.nanobanana);
   renderStaleNote('stale-ov-oa',   d.sources.openai);
   renderStaleNote('stale-ov-seed', d.sources.seedream);
+  renderStaleNote('stale-ov-etc',  d.sources.etc);
+}
+
+// 그 외 업체 카드 아래 줄: 업체별 이번 달 금액(Overview) + 금액을 모르는 생성 건수
+function renderEtcNote(elId, withVendors) {
+  const el = $('#' + elId), src = lastData.sources.etc, fx = fxRate();
+  const by = new Map();
+  for (const it of src.category_table) {
+    const [vendor, model] = it.category.split(' · ');
+    if (!model) continue;                       // '기타 (중단된 모델 N종)' 은 이번 달 금액이 없다
+    const v = by.get(vendor) || { cost: 0, krw: 0 };
+    v.cost += it.month; v.krw += it.month_krw; by.set(vendor, v);
+  }
+  const lines = [];
+  if (withVendors && by.size)
+    lines.push('이번 달 — ' + [...by].map(([n, v]) => `${n} <b>${fmt(v.cost, fx, v.krw)}</b>`).join(' · '));
+  if (src.unknown_month > 0)
+    lines.push(`이번 달 금액 미확인 <b>${src.unknown_month}건</b> — 업체가 금액을 알려 주지 않아 합계에 빠져 있습니다`);
+  el.innerHTML = lines.join('<br>');
+  el.style.display = lines.length ? '' : 'none';
 }
 
 // "today" 라벨에 그 소스가 실제로 가리키는 날짜·타임존을 표기.
@@ -1030,11 +1137,13 @@ function renderSourceShare() {
   const n = pv('nanobanana');
   const g = pv('openai');
   const s = pv('seedream');
-  const total = n + g + s;
+  const e = hasEtc() ? pv('etc') : 0;
+  const total = n + g + s + e;
   const items = [
     { label:'NanoBanana',  value: n, color: NANO },
     { label:'GPT Image', value: g, color: GPT  },
     { label:'Seedream',    value: s, color: SEED },
+    ...(hasEtc() ? [{ label:ETC_LABEL, value: e, color: ETC }] : []),
   ];
   donut('chart-source-share', items, total);
   const list = $('#source-share-list'); list.innerHTML = '';
@@ -1049,6 +1158,11 @@ function renderSourceShare() {
     div.innerHTML = `<span class="dot-c" style="background:${it.color}"></span><span class="name">${it.label}</span><span class="v">${fmtNum(it.value)}</span><span class="pct">${pct.toFixed(0)}%</span>`;
     list.appendChild(div);
   }
+}
+
+function renderEtcTab() {
+  renderSourceTab('e', lastData.sources.etc, ETC, ETC_FILL, 'chart-etc', 'tbl-etc');
+  renderEtcNote('e-note', false);
 }
 
 function renderSourceTab(prefix, src, color, fillColor, chartId, tableId) {
@@ -1132,6 +1246,7 @@ function renderMonthly() {
         { label:'NanoBanana',  data: months.map(m=>pickVal(m,'nano','nano_krw')), backgroundColor: NANO, stack:'a', borderRadius:4 },
         { label:'GPT Image', data: months.map(m=>pickVal(m,'gpt','gpt_krw')),  backgroundColor: GPT,  stack:'a', borderRadius:4 },
         { label:'Seedream',    data: months.map(m=>pickVal(m,'seed','seed_krw')), backgroundColor: SEED, stack:'a', borderRadius:4 },
+        ...(hasEtc() ? [{ label:ETC_LABEL, data: months.map(m=>pickVal(m,'etc','etc_krw')), backgroundColor: ETC, stack:'a', borderRadius:4 }] : []),
       ] },
     options: { maintainAspectRatio:false,
       plugins: { legend:{display:false},
@@ -1155,6 +1270,7 @@ function renderMonthly() {
       <td class="num">${fmt(m.nano, fx, m.nano_krw)}</td>
       <td class="num">${fmt(m.gpt, fx, m.gpt_krw)}</td>
       <td class="num">${fmt(m.seed||0, fx, m.seed_krw)}</td>
+      <td class="num etc-only">${fmt(m.etc||0, fx, m.etc_krw)}</td>
       <td class="num"><b>${fmt(m.total, fx, m.total_krw)}</b></td>`;
     tbody.appendChild(tr);
   }
@@ -1175,6 +1291,7 @@ function renderWeekly() {
         { label:'NanoBanana',  data: weeks.map(w=>pickVal(w,'nano','nano_krw')), backgroundColor: NANO, stack:'a', borderRadius:4 },
         { label:'GPT Image', data: weeks.map(w=>pickVal(w,'gpt','gpt_krw')),  backgroundColor: GPT,  stack:'a', borderRadius:4 },
         { label:'Seedream',    data: weeks.map(w=>pickVal(w,'seed','seed_krw')), backgroundColor: SEED, stack:'a', borderRadius:4 },
+        ...(hasEtc() ? [{ label:ETC_LABEL, data: weeks.map(w=>pickVal(w,'etc','etc_krw')), backgroundColor: ETC, stack:'a', borderRadius:4 }] : []),
       ] },
     options: { maintainAspectRatio:false,
       plugins: { legend:{display:false},
@@ -1199,6 +1316,7 @@ function renderWeekly() {
       <td class="num">${fmt(w.nano, fx, w.nano_krw)}</td>
       <td class="num">${fmt(w.gpt, fx, w.gpt_krw)}</td>
       <td class="num">${fmt(w.seed||0, fx, w.seed_krw)}</td>
+      <td class="num etc-only">${fmt(w.etc||0, fx, w.etc_krw)}</td>
       <td class="num"><b>${fmt(w.total, fx, w.total_krw)}</b></td>`;
     tbody.appendChild(tr);
   }
@@ -1224,6 +1342,7 @@ function renderDaily() {
       <td class="num">${fmt(d.nano, fx, d.nano_krw)}</td>
       <td class="num">${fmt(d.gpt, fx, d.gpt_krw)}</td>
       <td class="num">${fmt(d.seed||0, fx, d.seed_krw)}</td>
+      <td class="num etc-only">${fmt(d.etc||0, fx, d.etc_krw)}</td>
       <td class="num"><b>${fmt(d.total, fx, d.total_krw)}</b></td>`;
     tbody.appendChild(tr);
   }
@@ -1233,7 +1352,7 @@ function renderDaily() {
   if (note) {
     const b = (k) => lastData.sources[k]?.date_basis || '?';
     note.textContent = `※ 날짜 기준이 소스마다 다릅니다 — NanoBanana ${b('nanobanana')} · `
-      + `GPT Image ${b('openai')} · Seedream ${b('seedream')}. `
+      + `GPT Image ${b('openai')} · Seedream ${b('seedream')}${hasEtc() ? ` · ${ETC_LABEL} ${b('etc')}` : ''}. `
       + `각 청구 시스템의 하루 경계를 그대로 따르므로 월·연 합계는 청구서와 일치하지만, `
       + `일 단위로는 소스 간 최대 하루 차이가 날 수 있습니다.`;
   }
@@ -1246,6 +1365,7 @@ function renderCategories() {
     ...lastData.sources.nanobanana.category_table.map(c => ({...c, source:'NanoBanana', _color: NANO})),
     ...lastData.sources.openai.category_table.map(c => ({...c, source:'GPT Image', _color: GPT})),
     ...lastData.sources.seedream.category_table.map(c => ({...c, source:'Seedream', _color: SEED})),
+    ...lastData.sources.etc.category_table.map(c => ({...c, source:ETC_LABEL, _color: ETC})),
   ];
   const grand = all.reduce((s,it)=>s+it.total, 0);
   const sorted = sortRows(all, state.sortCat);
@@ -1305,6 +1425,7 @@ function bindAllSegs() {
   wire('seg-nano',     'chart-nano',     () => renderSourceTab('n', lastData.sources.nanobanana, NANO, NANO_FILL, 'chart-nano', 'tbl-nano'));
   wire('seg-openai',   'chart-openai',   () => renderSourceTab('g', lastData.sources.openai, GPT, GPT_FILL, 'chart-openai', 'tbl-openai'));
   wire('seg-seed',     'chart-seed',     () => renderSourceTab('s', lastData.sources.seedream, SEED, SEED_FILL, 'chart-seed', 'tbl-seed'));
+  wire('seg-etc',      'chart-etc',      renderEtcTab);
 
   $$('#reports-tabs button').forEach(b => b.onclick = () => showReportSubtab(b.dataset.r));
   $$('#seg-daily-range button').forEach(b => b.onclick = () => {
@@ -1350,29 +1471,31 @@ function bindAllSegs() {
                           'fx_source=' + (lastData.fx_source || 'unknown'),
                           'note=NanoBanana_KRW는 GCP 실제 청구액, 그 외는 최신 환율 추정'];
 
+  const etcCol = (...v) => hasEtc() ? v : [];
+
   $('#csv-monthly').onclick = () => {
     const rows = [metaLine(),
-      ['Month','NanoBanana_USD','GPT_Image_2_USD','Seedream_USD','Total_USD','NanoBanana_KRW','GPT_Image_2_KRW','Seedream_KRW','Total_KRW']];
+      ['Month','NanoBanana_USD','GPT_Image_2_USD','Seedream_USD',...etcCol('Etc_USD'),'Total_USD','NanoBanana_KRW','GPT_Image_2_KRW','Seedream_KRW',...etcCol('Etc_KRW'),'Total_KRW']];
     for (const m of lastData.combined_monthly)
-      rows.push([m.month, toUsd(m.nano), toUsd(m.gpt), toUsd(m.seed), toUsd(m.total),
-                 toKrw(m.nano_krw, m.nano), toKrw(m.gpt_krw, m.gpt), toKrw(m.seed_krw, m.seed), toKrw(m.total_krw, m.total)]);
+      rows.push([m.month, toUsd(m.nano), toUsd(m.gpt), toUsd(m.seed), ...etcCol(toUsd(m.etc)), toUsd(m.total),
+                 toKrw(m.nano_krw, m.nano), toKrw(m.gpt_krw, m.gpt), toKrw(m.seed_krw, m.seed), ...etcCol(toKrw(m.etc_krw, m.etc)), toKrw(m.total_krw, m.total)]);
     exportCsv('monthly.csv', rows);
   };
   $('#csv-weekly').onclick = () => {
     const rows = [metaLine(),
-      ['Week_Start_Mon','Week_End_Sun','Label','In_Progress','NanoBanana_USD','GPT_Image_2_USD','Seedream_USD','Total_USD','NanoBanana_KRW','GPT_Image_2_KRW','Seedream_KRW','Total_KRW']];
+      ['Week_Start_Mon','Week_End_Sun','Label','In_Progress','NanoBanana_USD','GPT_Image_2_USD','Seedream_USD',...etcCol('Etc_USD'),'Total_USD','NanoBanana_KRW','GPT_Image_2_KRW','Seedream_KRW',...etcCol('Etc_KRW'),'Total_KRW']];
     for (const w of (lastData.combined_weekly||[]))
       rows.push([w.week_start, w.week_end, w.label, w.in_progress ? 'yes' : 'no',
-                 toUsd(w.nano), toUsd(w.gpt), toUsd(w.seed), toUsd(w.total),
-                 toKrw(w.nano_krw, w.nano), toKrw(w.gpt_krw, w.gpt), toKrw(w.seed_krw, w.seed), toKrw(w.total_krw, w.total)]);
+                 toUsd(w.nano), toUsd(w.gpt), toUsd(w.seed), ...etcCol(toUsd(w.etc)), toUsd(w.total),
+                 toKrw(w.nano_krw, w.nano), toKrw(w.gpt_krw, w.gpt), toKrw(w.seed_krw, w.seed), ...etcCol(toKrw(w.etc_krw, w.etc)), toKrw(w.total_krw, w.total)]);
     exportCsv('weekly.csv', rows);
   };
   $('#csv-daily').onclick = () => {
     const rows = [metaLine(),
-      ['Date','NanoBanana_USD','GPT_Image_2_USD','Seedream_USD','Total_USD','NanoBanana_KRW','GPT_Image_2_KRW','Seedream_KRW','Total_KRW']];
+      ['Date','NanoBanana_USD','GPT_Image_2_USD','Seedream_USD',...etcCol('Etc_USD'),'Total_USD','NanoBanana_KRW','GPT_Image_2_KRW','Seedream_KRW',...etcCol('Etc_KRW'),'Total_KRW']];
     for (const d of lastData.combined_daily.slice(-state.dailyRange))
-      rows.push([d.date, toUsd(d.nano), toUsd(d.gpt), toUsd(d.seed), toUsd(d.total),
-                 toKrw(d.nano_krw, d.nano), toKrw(d.gpt_krw, d.gpt), toKrw(d.seed_krw, d.seed), toKrw(d.total_krw, d.total)]);
+      rows.push([d.date, toUsd(d.nano), toUsd(d.gpt), toUsd(d.seed), ...etcCol(toUsd(d.etc)), toUsd(d.total),
+                 toKrw(d.nano_krw, d.nano), toKrw(d.gpt_krw, d.gpt), toKrw(d.seed_krw, d.seed), ...etcCol(toKrw(d.etc_krw, d.etc)), toKrw(d.total_krw, d.total)]);
     exportCsv('daily.csv', rows);
   };
   $('#csv-categories').onclick = () => {
@@ -1387,6 +1510,9 @@ function bindAllSegs() {
     for (const it of lastData.sources.seedream.category_table)
       rows.push(['Seedream', it.category, toUsd(it.today), toUsd(it.month), toUsd(it.total),
                  toKrw(it.today_krw, it.today), toKrw(it.month_krw, it.month), toKrw(it.total_krw, it.total)]);
+    for (const it of lastData.sources.etc.category_table)
+      rows.push([ETC_LABEL, it.category, toUsd(it.today), toUsd(it.month), toUsd(it.total),
+                 toKrw(it.today_krw, it.today), toKrw(it.month_krw, it.month), toKrw(it.total_krw, it.total)]);
     exportCsv('categories.csv', rows);
   };
   $('#csv-seed-cat').onclick = () => {
@@ -1396,6 +1522,14 @@ function bindAllSegs() {
       rows.push([it.category, toUsd(it.today), toUsd(it.month), toUsd(it.total),
                  toKrw(it.today_krw, it.today), toKrw(it.month_krw, it.month), toKrw(it.total_krw, it.total)]);
     exportCsv('seedream_models.csv', rows);
+  };
+  $('#csv-etc-cat').onclick = () => {
+    const rows = [metaLine(),
+      ['Model','Today_USD','Month_USD','Total_USD','Today_KRW','Month_KRW','Total_KRW']];
+    for (const it of lastData.sources.etc.category_table)
+      rows.push([it.category, toUsd(it.today), toUsd(it.month), toUsd(it.total),
+                 toKrw(it.today_krw, it.today), toKrw(it.month_krw, it.month), toKrw(it.total_krw, it.total)]);
+    exportCsv('other_vendors.csv', rows);
   };
   $('#csv-nano-cat').onclick = () => {
     const rows = [metaLine(),
@@ -1498,6 +1632,7 @@ function rerenderActive() {
   else if (active === 'nano') renderSourceTab('n', lastData.sources.nanobanana, NANO, NANO_FILL, 'chart-nano', 'tbl-nano');
   else if (active === 'openai') renderSourceTab('g', lastData.sources.openai, GPT, GPT_FILL, 'chart-openai', 'tbl-openai');
   else if (active === 'seed') renderSourceTab('s', lastData.sources.seedream, SEED, SEED_FILL, 'chart-seed', 'tbl-seed');
+  else if (active === 'etc') renderEtcTab();
   else if (active === 'reports') showReportSubtab(state.reportsTab);
 }
 
@@ -1518,17 +1653,19 @@ async function refresh() {
     const r = await fetch(RAW + '?t=' + Date.now(), { cache: 'no-store' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const d = await r.json();
-    // 구버전 data.json(schema<7, seedream 없음) 호환: 0으로 채워 렌더 오류 방지
-    if (!d.sources.seedream) {
+    // 그 소스가 없던 시절의 data.json 호환: 0으로 채워 렌더 오류 방지
+    for (const [k, label] of [['seedream', 'Seedream'], ['etc', ETC_LABEL]]) {
+      if (d.sources[k]) continue;
       const zero = {cost: 0};
-      d.sources.seedream = {
-        primary_label: 'Seedream',
+      d.sources[k] = {
+        primary_label: label,
         totals: {today:zero, yesterday:zero, week:zero, last_week_same_day:zero,
                  month:zero, last_month:zero, month_projection:zero, year:zero},
         category_table: [], daily: [], monthly: [],
       };
     }
     lastData = d;
+    document.body.classList.toggle('has-etc', hasEtc());
     if ($('#fx-rate')) $('#fx-rate').textContent = (d.approx_krw_per_usd || 1450).toLocaleString();
     if ($('#fx-source')) $('#fx-source').textContent = d.fx_source || 'fallback';
 

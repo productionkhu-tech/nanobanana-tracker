@@ -60,6 +60,16 @@ def consolidate_seedream_model(config_name: str) -> str:
     return re.sub(r"-Pack-.*$", "", s, flags=re.IGNORECASE)
 
 
+# 앱 기록(appgw)의 업체 코드 → 화면 이름. 모르는 업체가 새로 와도 코드 그대로 보인다.
+APPGW_VENDORS = {"bfl": "FLUX", "recraft": "Recraft", "ideogram": "Ideogram", "meta": "Muse"}
+
+
+def appgw_model_label(category: str) -> str:
+    """'bfl/flux-3.1-image' → 'FLUX · flux-3.1-image'"""
+    prov, _, model = category.partition("/")
+    return f"{APPGW_VENDORS.get(prov, prov)} · {model}"
+
+
 def utc_today_str() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
@@ -377,7 +387,7 @@ def build_evikia(nano: dict, seed: dict) -> dict:
 def _freeze_settled(rows, prev, sync, views: dict, any_carried: bool) -> None:
     """확정된 달을 app/settled/YYYY-MM.json 으로 보관한다 (CI 만). 규칙은 settle.py.
 
-    보관 조건: 세 소스 모두 이번 실행에서 정상 수집 + 그 달 소스별 값(USD·원화)이
+    보관 조건: 모든 소스가 이번 실행에서 정상 수집 + 그 달 소스별 값(USD·원화)이
     직전 발행본과 같음 — 서로 다른 두 번의 수집이 같은 값을 냈을 때만 굳힌다.
     """
     import settle
@@ -386,7 +396,7 @@ def _freeze_settled(rows, prev, sync, views: dict, any_carried: bool) -> None:
     cands = settle.freeze_candidates()
     if not cands:
         return
-    if (any_carried or not prev or set(sync) != {"gcp", "openai", "byteplus"}
+    if (any_carried or not prev or set(sync) != set(settle.SOURCES)
             or any(v.get("status") != "ok" for v in sync.values())):
         print(f"[settled] {cands[0]}.. 보관 보류 — 이번 실행에 수집 실패한 소스가 있음(다음 실행에 다시)")
         return
@@ -455,7 +465,7 @@ def main() -> None:
                       f"(year=${prev_year})")
                 keep = {k: prev_src[k] for k in
                         ("primary_label", "totals", "category_table", "daily", "monthly",
-                         "krw_exact", "date_basis", "today_date")
+                         "krw_exact", "date_basis", "today_date", "unknown_month")
                         if k in prev_src}
                 return keep, True
         return build_fn(), False
@@ -491,6 +501,14 @@ def main() -> None:
         normalize_cat=consolidate_seedream_model,
         primary_label="Seedream", fx_for=fx_for))
 
+    # 그 외 업체 — 청구 API 대신 사내 이미지 앱의 기록으로 센다(collector.collect_appgw)
+    etc, etc_carried = view_or_carry("appgw", "etc", lambda: {
+        **build_source_view(rows, source="appgw",
+                            include_pred=lambda cat, date: True,
+                            normalize_cat=appgw_model_label,
+                            primary_label="그 외 업체", fx_for=fx_for),
+        "unknown_month": int(meta.get("appgw_unknown_month") or 0)})
+
     # 이비키아 — 합계와 별도. 한 소스라도 이번에 못 받았으면 직전 값을 둔다(반쪽 금액을 내지 않는다).
     if (nano_carried or seed_carried) and prev and prev.get("evikia"):
         evikia = prev["evikia"]
@@ -513,73 +531,50 @@ def main() -> None:
     nano_ok_ts = last_ok_ts("nanobanana", nano_carried)
     oa_ok_ts   = last_ok_ts("openai", oa_carried)
     seed_ok_ts = last_ok_ts("seedream", seed_carried)
+    etc_ok_ts  = last_ok_ts("etc", etc_carried)
 
-    _krw = lambda src, k: (src["totals"][k].get("krw") or 0.0)
+    # 합계에 들어가는 소스 — (combined_* 의 칸 이름, 소스 뷰)
+    parts = (("nano", nano), ("gpt", openai), ("seed", seed), ("etc", etc))
+    names = [n for n, _ in parts]
+
     combined = {}
     for k in ("today", "yesterday", "week", "last_week_same_day",
               "month", "last_month", "last_month_to_date", "month_projection", "year"):
         combined[k] = {
-            "cost": round(nano["totals"][k]["cost"] + openai["totals"][k]["cost"]
-                          + seed["totals"][k]["cost"], 4),
-            "krw": round(_krw(nano, k) + _krw(openai, k) + _krw(seed, k), 2),
+            "cost": round(sum(v["totals"][k]["cost"] for _, v in parts), 4),
+            "krw": round(sum(v["totals"][k].get("krw") or 0.0 for _, v in parts), 2),
         }
 
-    # Combined daily series — 날짜 키로 정렬해 합침.
-    # (소스마다 '오늘'의 시간대가 달라서(Pacific/UTC/UTC+8) 배열 인덱스로 짝지으면
-    #  마지막 날짜가 다를 때 하루씩 밀림 — 날짜 합집합 기준으로 만들어 어긋남 방지)
-    nano_by_date = {d["date"]: d["cost"] for d in nano["daily"]}
-    gpt_by_date  = {d["date"]: d["cost"] for d in openai["daily"]}
-    seed_by_date = {d["date"]: d["cost"] for d in seed["daily"]}
-    nano_krw_date = {d["date"]: d.get("krw", 0.0) for d in nano["daily"]}
-    gpt_krw_date  = {d["date"]: d.get("krw", 0.0) for d in openai["daily"]}
-    seed_krw_date = {d["date"]: d.get("krw", 0.0) for d in seed["daily"]}
-    all_dates = sorted(set(nano_by_date) | set(gpt_by_date) | set(seed_by_date))[-366:]
-    combined_daily = []
-    for date in all_dates:
-        cn = nano_by_date.get(date, 0.0)
-        cg = gpt_by_date.get(date, 0.0)
-        cs = seed_by_date.get(date, 0.0)
-        kn = nano_krw_date.get(date, 0.0)
-        kg = gpt_krw_date.get(date, 0.0)
-        ks = seed_krw_date.get(date, 0.0)
-        combined_daily.append({"date": date, "nano": cn, "gpt": cg, "seed": cs,
-                               "total": round(cn + cg + cs, 4),
-                               "nano_krw": round(kn, 2), "gpt_krw": round(kg, 2),
-                               "seed_krw": round(ks, 2), "total_krw": round(kn + kg + ks, 2)})
+    def add_totals(row, usd, krw):
+        """row 에 소스별 칸(nano · nano_krw …)과 합계(total · total_krw)를 붙인다."""
+        row.update({n: usd[n] for n in names})
+        row["total"] = round(sum(usd.values()), 4)
+        row.update({f"{n}_krw": round(krw[n], 2) for n in names})
+        row["total_krw"] = round(sum(krw.values()), 2)
+        return row
 
-    # Build combined_monthly by zipping on month key (length may differ between sources)
-    nano_by_month = {m["month"]: m["cost"] for m in nano["monthly"]}
-    gpt_by_month  = {m["month"]: m["cost"] for m in openai["monthly"]}
-    seed_by_month = {m["month"]: m["cost"] for m in seed["monthly"]}
-    nano_krw_month = {m["month"]: m.get("krw", 0.0) for m in nano["monthly"]}
-    gpt_krw_month  = {m["month"]: m.get("krw", 0.0) for m in openai["monthly"]}
-    seed_krw_month = {m["month"]: m.get("krw", 0.0) for m in seed["monthly"]}
-    all_months = sorted(set(nano_by_month) | set(gpt_by_month) | set(seed_by_month))[-36:]
-    combined_monthly = []
-    for m in all_months:
-        cn = nano_by_month.get(m, 0.0)
-        cg = gpt_by_month.get(m, 0.0)
-        cs = seed_by_month.get(m, 0.0)
-        kn = nano_krw_month.get(m, 0.0)
-        kg = gpt_krw_month.get(m, 0.0)
-        ks = seed_krw_month.get(m, 0.0)
-        combined_monthly.append({"month": m, "nano": cn, "gpt": cg, "seed": cs,
-                                 "total": round(cn + cg + cs, 4),
-                                 "nano_krw": round(kn, 2), "gpt_krw": round(kg, 2),
-                                 "seed_krw": round(ks, 2), "total_krw": round(kn + kg + ks, 2)})
+    def zip_by(field, key, keep):
+        """소스별 daily/monthly 를 날짜(달) 키의 합집합으로 합친다.
+        소스마다 '오늘'의 시간대가 달라서(Pacific/UTC/UTC+8) 배열 인덱스로 짝지으면
+        마지막 날짜가 다를 때 하루씩 밀린다."""
+        maps = {n: {x[key]: x for x in v[field]} for n, v in parts}
+        keys_ = sorted(set().union(*maps.values()))[-keep:]
+        return [add_totals({key: d},
+                           {n: maps[n].get(d, {}).get("cost", 0.0) for n in names},
+                           {n: maps[n].get(d, {}).get("krw", 0.0) for n in names}) for d in keys_]
+
+    combined_daily = zip_by("daily", "date", 366)
+    combined_monthly = zip_by("monthly", "month", 36)
 
     # Weekly buckets (ISO Monday-Sunday) — last 12 weeks
     today_dt = datetime.fromisoformat(utc_today_str())
     this_monday = today_dt - timedelta(days=today_dt.weekday())
     weeks_acc = {}
-    ZERO_W = {"nano": 0.0, "gpt": 0.0, "seed": 0.0,
-              "nano_krw": 0.0, "gpt_krw": 0.0, "seed_krw": 0.0}
+    ZERO_W = {f: 0.0 for n in names for f in (n, f"{n}_krw")}
     for d in combined_daily:
-        wkmon = iso_week_monday(d["date"])
-        if wkmon not in weeks_acc:
-            weeks_acc[wkmon] = {"week_start": wkmon, **ZERO_W}
-        for f in ("nano", "gpt", "seed", "nano_krw", "gpt_krw", "seed_krw"):
-            weeks_acc[wkmon][f] += d.get(f, 0.0)
+        acc = weeks_acc.setdefault(iso_week_monday(d["date"]), dict(ZERO_W))
+        for f in ZERO_W:
+            acc[f] += d[f]
     combined_weekly = []
     today_str = today_dt.strftime("%Y-%m-%d")
     for i in range(11, -1, -1):
@@ -589,20 +584,14 @@ def main() -> None:
         wsun_str = wsun.strftime("%Y-%m-%d")
         in_progress = (wkey <= today_str <= wsun_str)
         b = weeks_acc.get(wkey, dict(ZERO_W))
-        combined_weekly.append({
+        row = add_totals({
             "week_start": wkey,
             "week_end": wsun_str,
             "label": f"{wmon.month}/{wmon.day} – {wsun.month}/{wsun.day}" + (" (진행 중)" if in_progress else ""),
             "in_progress": in_progress,
-            "nano": round(b["nano"], 4),
-            "gpt":  round(b["gpt"],  4),
-            "seed": round(b["seed"], 4),
-            "total": round(b["nano"] + b["gpt"] + b["seed"], 4),
-            "nano_krw": round(b["nano_krw"], 2),
-            "gpt_krw":  round(b["gpt_krw"],  2),
-            "seed_krw": round(b["seed_krw"], 2),
-            "total_krw": round(b["nano_krw"] + b["gpt_krw"] + b["seed_krw"], 2),
-        })
+        }, {n: b[n] for n in names}, {n: b[f"{n}_krw"] for n in names})
+        row.update({n: round(b[n], 4) for n in names})
+        combined_weekly.append(row)
 
     # Single unified last-refresh timestamp
     sync_ts_candidates = [v.get("last_run_ts") for v in sync.values() if v.get("last_run_ts")]
@@ -613,7 +602,7 @@ def main() -> None:
 
     today_dt = datetime.fromisoformat(utc_today_str())
     payload = {
-        "schema_version": 9,   # +totals.last_month_to_date (MTD 공정 비교용)
+        "schema_version": 10,  # +sources.etc · combined_*.etc (그 외 업체 = 앱 기록)
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "approx_krw_per_usd": round(fx_rate, 4),
         "fx_source": fx_source,
@@ -633,12 +622,15 @@ def main() -> None:
                            "last_ok_ts": oa_ok_ts},
             "seedream":   {**seed, "tag_color": "#2563eb", "carried_forward": seed_carried,
                            "last_ok_ts": seed_ok_ts},
+            # 그 외 업체(FLUX · Recraft · Ideogram · Muse) — 청구서가 아니라 사내 이미지 앱의 기록
+            "etc":        {**etc, "tag_color": "#b45309", "carried_forward": etc_carried,
+                           "last_ok_ts": etc_ok_ts},
         },
         "evikia": evikia,      # 위 합계 어디에도 안 들어간 별도 금액
         "notes": {
             "currency": "USD 정가(list) 기준 — Free Tier 차감 전 사용량 측정값",
             "fx": "1 USD ≈ 1,450원으로 환산 (실제 GCP 청구 KRW와 환율·세금으로 다를 수 있음)",
-            "delays": "GCP 빌링 export 1~24시간 지연, OpenAI Admin API 30~60분 지연, BytePlus 분할청구 30분~1일 지연",
+            "delays": "GCP 빌링 export 1~24시간 지연, OpenAI Admin API 30~60분 지연, BytePlus 분할청구 30분~1일 지연, 그 외 업체(앱 기록) 수 분",
             "schedule": "GitHub Actions cron 5분 주기 자동 수집 (PC 무관)",
         },
     }
@@ -650,8 +642,8 @@ def main() -> None:
     # 발행본을 먼저 쓴 뒤에 보관한다 — 보관에서 무슨 일이 나도 발행은 막지 않는다.
     try:
         _freeze_settled(rows, prev, sync,
-                        {"nanobanana": nano, "openai": openai, "seedream": seed},
-                        nano_carried or oa_carried or seed_carried)
+                        {"nanobanana": nano, "openai": openai, "seedream": seed, "etc": etc},
+                        nano_carried or oa_carried or seed_carried or etc_carried)
     except Exception as e:
         print(f"[settled] 보관 실패(발행에는 영향 없음): {type(e).__name__}: {e}")
 

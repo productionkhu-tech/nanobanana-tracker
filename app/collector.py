@@ -4,7 +4,9 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import math
 import os
+import re
 import time
 import traceback
 import urllib.parse
@@ -629,6 +631,71 @@ def collect_byteplus(keys: Keys, since: str | None = None) -> tuple[int, int | N
     return n, last_ts, None
 
 
+# 앱 기록에서 받지 않는 업체 — 청구서(GCP · OpenAI · BytePlus)로 이미 세는 것들. 섞여 오면 두 번 잡힌다.
+APPGW_BILLED_ELSEWHERE = {"openai", "seedream", "vertex", "studio", "gemini", "byteplus"}
+APPGW_UNKNOWN_META = "appgw_unknown_month"      # 이번 달 '금액 미확인' 건수
+
+
+def collect_appgw(keys: Keys, since: str | None = None) -> tuple[int, int | None, str | None]:
+    """FLUX · Recraft · Ideogram · Muse — 청구 API 가 잔액만 주거나 없어서, 사내 이미지 앱이 남긴 기록을 읽는다.
+
+    업체가 응답에 적어 준 차감액(Muse 는 장당 단가)을 앱이 장마다 기록하고 게이트웨이가 달러로 바꿔 준다.
+    앱 밖에서 회사 키로 쓴 것은 안 들어온다(화면에 「앱 기록 기준」으로 밝힌다).
+    저장소와 Actions 로그가 공개라 주소 · 키가 오류 문구에 실리지 않게 예외를 새로 만든다.
+    """
+    if not (keys.appgw_url and keys.appgw_key):
+        print("[appgw] 주소 · 키 없음 — skipped")
+        with conn() as c:
+            update_sync(c, "appgw", _now_ts(), None, "ok", "skipped: no keys")
+        return 0, None, None
+    since_date = _since_date(since)
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    try:
+        r = requests.get(keys.appgw_url.rstrip("/") + "/tracker/usage",
+                         params={"from": since_date, "to": today},
+                         headers={"X-Tracker-Key": keys.appgw_key, "User-Agent": "cost-tracker"},
+                         timeout=30, allow_redirects=False)
+    except requests.RequestException as e:
+        raise RuntimeError(f"앱 기록 요청 실패: {type(e).__name__}") from None
+    if r.status_code != 200:
+        raise RuntimeError(f"앱 기록 HTTP {r.status_code}")
+    try:
+        doc = r.json()
+    except ValueError:
+        raise RuntimeError("앱 기록 응답이 JSON 이 아님") from None
+    if doc.get("ok") is not True or doc.get("day_basis") != "UTC" or not isinstance(doc.get("rows"), list):
+        raise RuntimeError("앱 기록 응답 형식이 약속과 다름")
+
+    acc: dict[tuple[str, str], dict] = {}
+    unknown = 0
+    for x in doc["rows"]:
+        # 이름은 앱(PC)이 보낸 글자라 공개 페이지에 그대로 찍히지 않게 모델 이름에 쓰는 글자만 남긴다.
+        prov, model = (re.sub(r"[^A-Za-z0-9._-]", "", str(x[f]))[:48] for f in ("provider", "model"))
+        day, prov, cost, images = str(x["day"]), prov.lower(), float(x["cost_usd"]), int(x["images"])
+        datetime.strptime(day, "%Y-%m-%d")
+        if not prov or not model or prov in APPGW_BILLED_ELSEWHERE:
+            raise RuntimeError(f"앱 기록에 받으면 안 되는 업체: {prov or '(빈칸)'}")
+        if not math.isfinite(cost) or cost < 0:
+            raise RuntimeError(f"앱 기록 금액 이상: {prov} {day}")
+        if not since_date <= day <= today:
+            continue
+        a = acc.setdefault((f"{prov}/{model}", day), {"cost": 0.0, "images": 0})
+        a["cost"] += cost
+        a["images"] += images
+        if day[:7] == today[:7]:
+            unknown += int(x.get("unknown") or 0)
+    rows = [dict(source="appgw", category=cat, date=day, request_count=None, image_count=a["images"],
+                 cost_usd=a["cost"], gross_cost=a["cost"], cost_krw=None) for (cat, day), a in acc.items()]
+    last = max((d for _, d in acc), default=None)
+    last_ts = int(datetime.strptime(last, "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp()) if last else None
+    with conn() as c:
+        c.execute("DELETE FROM usage_daily WHERE source='appgw' AND date >= ?", (since_date,))
+        n = upsert_usage(c, rows)
+        set_meta(c, APPGW_UNKNOWN_META, str(unknown))
+        update_sync(c, "appgw", _now_ts(), last_ts, "ok")
+    return n, last_ts, None
+
+
 def run() -> dict:
     keys = load()
     # 원본은 보관본이 없는 첫 달(since)부터만 받고, 보관된 달은 보관본 행을 쓴다(settle.py).
@@ -643,7 +710,8 @@ def run() -> dict:
     else:
         print(f"[settled] 확정 보관본 없음 → 원본 조회는 {since} 부터")
     out = {}
-    for name, fn in (("gcp", collect_gcp), ("openai", collect_openai), ("byteplus", collect_byteplus)):
+    for name, fn in (("gcp", collect_gcp), ("openai", collect_openai), ("byteplus", collect_byteplus),
+                     ("appgw", collect_appgw)):
         try:
             n, dts, _ = fn(keys, since)
             out[name] = {"rows": n, "last_data_ts": dts, "status": "ok"}

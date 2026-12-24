@@ -11,7 +11,7 @@
     청구(BytePlus 월말 정산, GCP 세금 · 조정)를 반영하려고. 2026-07 Seedream 은
     정산분을 놓친 채 굳어 $46.75 로 남은 적이 있다(실제 $198.97).
   * 그보다 이른 달은 확정. 보관본이 있으면 보관본을 쓰고 원본은 조회하지 않는다.
-  * 보관본은 CI 만 쓴다(build.py). 조건 — 세 소스 모두 이번 실행에서 정상 수집 +
+  * 보관본은 CI 만 쓴다(build.py). 조건 — 모든 소스(SOURCES)가 이번 실행에서 정상 수집 +
     그 달 값이 직전 발행본과 같음(서로 다른 두 번의 수집이 같은 값 = 확정).
     하나라도 어긋나면 이번엔 쓰지 않고 다음 실행(5분 뒤)에 다시 본다.
   * 보관 범위 = 대시보드가 세는 행만. 저장소가 공개라서 발행 범위를 넓히지 않는다.
@@ -31,6 +31,7 @@ from pathlib import Path
 
 SETTLED_DIR = Path(__file__).resolve().parent / "settled"
 DATA_START_MONTH = "2026-04"   # 수집 대상 첫 달 (GPT Image 2 출시 2026-04-21)
+SOURCES = ("gcp", "openai", "byteplus", "appgw")   # 모두 정상 수집돼야 보관한다
 LIVE_MONTHS = 3                # 이번 달 + 지난 2달은 매번 원본에서 다시 받는다
 IS_CI = bool(os.environ.get("GITHUB_ACTIONS") or os.environ.get("CI"))
 
@@ -127,7 +128,7 @@ def in_scope(row) -> bool:
         return cat in build.NANOBANANA_SERVICES
     if src == "openai":
         return build.is_counted_line(cat, row["date"])
-    return src == "byteplus"
+    return src in ("byteplus", "appgw")
 
 
 def write_archive(month: str, rows: list[dict]) -> Path:

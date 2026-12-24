@@ -49,6 +49,9 @@ jobs:
           OPENAI_LEGACY_KEY_IDS: ${{ secrets.OPENAI_LEGACY_KEY_IDS }}
           BYTEPLUS_AK: ${{ secrets.BYTEPLUS_AK }}
           BYTEPLUS_SK: ${{ secrets.BYTEPLUS_SK }}
+          # 사내 이미지 앱 기록(FLUX · Recraft · Ideogram · Muse). 없으면 건너뛴다
+          APPGW_URL: ${{ secrets.APPGW_URL }}
+          APPGW_TRACKER_KEY: ${{ secrets.APPGW_TRACKER_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PYTHONUNBUFFERED: "1"
         run: python app/run.py

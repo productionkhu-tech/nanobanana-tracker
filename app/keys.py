@@ -25,6 +25,9 @@ class Keys:
     # 저장소의 legacy_openai_costs.json 스냅샷으로 자동 폴백한다.
     openai_legacy_admin: str = ""
     openai_legacy_key_ids: str = ""
+    # 사내 이미지 앱의 사용 기록(FLUX · Recraft · Ideogram · Muse) — 읽기 전용 주소와 키. 없으면 수집 스킵.
+    appgw_url: str = ""
+    appgw_key: str = ""
     github_user: str = "productionkhu-tech"
     github_repo: str = "nanobanana-tracker"
 
@@ -81,6 +84,8 @@ def _load_ci() -> Keys | None:
         openai_image_key_ids=os.environ.get("OPENAI_IMAGE_KEY_ID", "").strip(),
         openai_legacy_admin=os.environ.get("OPENAI_LEGACY_ADMIN_KEY", "").strip(),
         openai_legacy_key_ids=os.environ.get("OPENAI_LEGACY_KEY_IDS", "").strip(),
+        appgw_url=os.environ.get("APPGW_URL", "").strip(),
+        appgw_key=os.environ.get("APPGW_TRACKER_KEY", "").strip(),
     )
 
 
@@ -146,6 +151,15 @@ def _load_local() -> Keys:
         if len(_ll) >= 2 and _ll[0].startswith("sk-admin-"):
             leg_admin, leg_ids = _ll[0], _ll[1]
 
+    # 사내 이미지 앱 기록 (선택) — config/appgw.txt: 1행 주소, 2행 트래커 전용 키
+    gw_url = gw_key = ""
+    gw_file = config / "appgw.txt"
+    if gw_file.exists():
+        _gl = [l.strip() for l in gw_file.read_text(encoding="utf-8").splitlines() if l.strip()]
+        if len(_gl) < 2 or not _gl[0].startswith("https://"):
+            raise RuntimeError("appgw.txt: expected URL line then key line")
+        gw_url, gw_key = _gl[0], _gl[1]
+
     return Keys(
         gcp_sa_path=sa_path, gcp_project=project,
         openai_api=api, openai_admin=admin,
@@ -153,6 +167,7 @@ def _load_local() -> Keys:
         byteplus_ak=bp_ak, byteplus_sk=bp_sk,
         openai_image_key_ids=image_ids,
         openai_legacy_admin=leg_admin, openai_legacy_key_ids=leg_ids,
+        appgw_url=gw_url, appgw_key=gw_key,
     )
 
 
