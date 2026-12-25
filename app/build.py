@@ -14,8 +14,12 @@ NANOBANANA_SERVICES = {"Gemini API", "Vertex AI"}
 
 
 def is_image_line(line_item: str) -> bool:
-    s = (line_item or "").lower()
-    return s.startswith("gpt-image") or "dall-e" in s or s.startswith("dalle")
+    """이미지 청구 줄인가. 지금 이름은 전부 'gpt-image…' 지만, 이름이 바뀌어도(예: 'chatgpt-image-1 image, output')
+    **모델 이름에** image 가 있으면 이미지다. 토큰 종류(', image, output')로는 판단하지 않는다 — 출력 줄만 들어가고
+    입력 줄은 빠져 반만 세게 된다. 이름으로 알 수 없는 모델은 「확인 필요」(find_unknown_billing)로 뜬다.
+    주간 리포트(collect.is_image_line)와 같은 규칙이어야 두 사이트가 맞는다."""
+    s = (line_item or "").lower().strip()
+    return "image" in re.split(r"[\s,]", s, maxsplit=1)[0] or "dall-e" in s or s.startswith("dalle")
 
 
 # GPT Image 2.6 의 SVG 는 이미지를 그린 뒤 gpt-5.5 가 벡터로 옮기고, 그 값이 청구서에
@@ -51,6 +55,8 @@ def consolidate_openai_model(line_item: str) -> str:
     m = re.match(r"(dall-e\s*\d+)", s)
     if m: return m.group(1).replace("  ", " ")
     if s.startswith("gpt-5.5"): return SVG_CONVERT_LABEL
+    if is_image_line(s):        # 이름 짜임이 바뀐 이미지 모델 — 토큰 종류 · 날짜만 떼고 이름 그대로
+        return re.sub(r"-\d{4}-\d{2}-\d{2}$", "", re.split(r"[\s,]", s, maxsplit=1)[0]) or line_item
     return line_item
 
 
@@ -386,7 +392,7 @@ def build_evikia(nano: dict, seed: dict) -> dict:
 
 # 청구서에는 있지만 합계에 안 넣는 게 맞다고 확인한 항목. 여기에도 없고 합계에도 안 들어간 항목은
 # 「확인 필요」로 화면에 뜬다 — 업체가 이름을 바꾸면 이미지 비용이 알림 없이 빠지기 때문이다.
-# 떴을 때: 이미지 비용이면 위 필터(NANOBANANA_SERVICES · is_image_line · collector.BP_IMAGE_PRODUCT)에,
+# 떴을 때: 이미지 비용이면 위 필터(NANOBANANA_SERVICES · is_image_line · collector.is_seedream_line)에,
 # 아니면 여기에 넣는다. 그대로 두면 UNKNOWN_DAYS 뒤에 저절로 내려간다.
 KNOWN_NOT_IMAGE = {
     "gcp": {"Invoice", "BigQuery", "Cloud Logging", "Firebase Hosting"},      # Invoice = 세금

@@ -46,6 +46,21 @@ BP_VERSION = "2022-01-01"
 BP_IMAGE_PRODUCT = "Smart_Drawing_T2I"   # ModelArk 이미지 생성(Seedream) 청구 제품명
 
 
+def is_seedream_line(it: dict) -> bool:
+    """BytePlus 청구 한 줄이 Seedream(이미지 생성) 사용인가.
+
+    제품명이 BP_IMAGE_PRODUCT 면 이미지다. BytePlus 가 제품명을 바꿔도 이름만으로 Seedream · 이미지 생성이 분명하면
+    센다. 분명하지 않으면 세지 않는다 — 「확인 필요」(build.find_unknown_billing)로 뜬다.
+    리소스팩 구매 · 구독은 사용액이 아니라서, 영상(Seedance)은 이미지가 아니라서 먼저 뺀다.
+    주간 리포트(collect.bp_other_kind)와 같은 규칙이어야 두 사이트가 맞는다."""
+    p = str(it.get("Product") or "")
+    if p == BP_IMAGE_PRODUCT:
+        return True
+    if re.search(r"resource_package|pack|subscription|video", p, re.I):
+        return False
+    return bool(re.search(r"seedream|seedraw|drawing|t2i|image_?gen", f"{p} {it.get('Element') or ''} {it.get('ConfigName') or ''}", re.I))
+
+
 def _now_ts() -> int:
     return int(time.time())
 
@@ -560,7 +575,7 @@ def _bp_month_rows(ak: str, sk: str, month: str,
     latest_date = None
     for it in lines.values():
         product = it.get("Product") or ""
-        is_image, evikia = product == BP_IMAGE_PRODUCT, is_evikia_bp(it.get("Project"))
+        is_image, evikia = is_seedream_line(it), is_evikia_bp(it.get("Project"))
         if not is_image and (evikia or other_out is None):
             continue
         d_raw = str(it.get("ExpenseTime") or "")[:10]
