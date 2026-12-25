@@ -46,19 +46,27 @@ BP_VERSION = "2022-01-01"
 BP_IMAGE_PRODUCT = "Smart_Drawing_T2I"   # ModelArk 이미지 생성(Seedream) 청구 제품명
 
 
-def is_seedream_line(it: dict) -> bool:
-    """BytePlus 청구 한 줄이 Seedream(이미지 생성) 사용인가.
+def bp_kind(it: dict) -> str:
+    """BytePlus 청구 한 줄 → 'image'(Seedream · 합계에 셈) · 'video'(Seedance · 버림) · 'other'(「확인 필요」 후보).
 
-    제품명이 BP_IMAGE_PRODUCT 면 이미지다. BytePlus 가 제품명을 바꿔도 이름만으로 Seedream · 이미지 생성이 분명하면
-    센다. 분명하지 않으면 세지 않는다 — 「확인 필요」(build.find_unknown_billing)로 뜬다.
-    리소스팩 구매 · 구독은 사용액이 아니라서, 영상(Seedance)은 이미지가 아니라서 먼저 뺀다.
+    제품명이 BP_IMAGE_PRODUCT 면 이미지다. BytePlus 가 제품명을 바꿔도 이름만으로 분명하면 가른다.
+    영상을 이미지보다 먼저 본다 — Smart_Drawing_T2V 처럼 바뀌면 'drawing' 에 걸려 영상 비용이 이미지 합계에 들어간다.
+    영상과 Seedream 이름이 같이 있으면 조용히 버리지 않고 'other' 로 둔다. 리소스팩 구매 · 구독은 사용액이 아니라서
+    세지 않는다(Seedance 팩은 영상, Seedream 팩은 'other').
     주간 리포트(collect.bp_other_kind)와 같은 규칙이어야 두 사이트가 맞는다."""
     p = str(it.get("Product") or "")
     if p == BP_IMAGE_PRODUCT:
-        return True
-    if re.search(r"resource_package|pack|subscription|video", p, re.I):
-        return False
-    return bool(re.search(r"seedream|seedraw|drawing|t2i|image_?gen", f"{p} {it.get('Element') or ''} {it.get('ConfigName') or ''}", re.I))
+        return "image"
+    name = f"{p} {it.get('Element') or ''} {it.get('ConfigName') or ''}"
+    if re.search(r"video|seedance|[tirv]2v", name, re.I):
+        return "other" if re.search(r"seedream|seedraw", name, re.I) else "video"
+    if re.search(r"pack|subscription", p, re.I):
+        return "other"
+    return "image" if re.search(r"seedream|seedraw|drawing|t2i|image_?gen", name, re.I) else "other"
+
+
+def is_seedream_line(it: dict) -> bool:
+    return bp_kind(it) == "image"
 
 
 def _now_ts() -> int:
@@ -543,7 +551,7 @@ def _bp_month_rows(ak: str, sk: str, month: str,
     """한 달치 Seedream(이미지 생성) 청구 라인 → (date, model)별 usage_daily 행.
 
     돌려주는 행은 **우리 것만**이다. 이비키아 몫(is_evikia_bp)은 evikia_out 을 주면 거기에
-    source='byteplus_evikia' 행으로 담는다. 이미지 제품이 아닌 우리 줄은 other_out 을 주면
+    source='byteplus_evikia' 행으로 담는다. 이미지도 영상도 아닌 우리 줄은 other_out 을 주면
     source='byteplus_other' · category=제품코드 행으로 담는다(합계에 안 들어감 — build.find_unknown_billing 용).
 
     라인은 반드시 SplitBillDetailId 로 합집합한다. 당월은 조회하는 사이에도 새
@@ -575,8 +583,9 @@ def _bp_month_rows(ak: str, sk: str, month: str,
     latest_date = None
     for it in lines.values():
         product = it.get("Product") or ""
-        is_image, evikia = is_seedream_line(it), is_evikia_bp(it.get("Project"))
-        if not is_image and (evikia or other_out is None):
+        kind, evikia = bp_kind(it), is_evikia_bp(it.get("Project"))
+        is_image = kind == "image"
+        if kind == "video" or not is_image and (evikia or other_out is None):
             continue
         d_raw = str(it.get("ExpenseTime") or "")[:10]
         date = d_raw if len(d_raw) == 10 and d_raw[:4].isdigit() else f"{month}-01"
