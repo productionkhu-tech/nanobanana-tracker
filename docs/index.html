@@ -309,6 +309,8 @@
         </div>
       </div>
 
+      <div class="stale-note" id="hl-unknown" style="display:none"></div>
+
       <section class="headline">
         <div class="hl-row1">
           <div>
@@ -831,6 +833,7 @@
             <li><b>Seedream 은 지난 날짜 값도 며칠간 조금씩 바뀝니다.</b> BytePlus가 이번 달 청구를 계속 다시 붙이기 때문입니다.</li>
             <li><b>이미지 장수는 Seedream 만 정확합니다.</b> GPT · NanoBanana 는 비용(토큰)만 나오며, GCP 청구의 "requests" 단위는 실제로는 토큰 수입니다.</li>
             <li><b>이비키아 비용은 합계에 넣지 않습니다.</b> 같은 결제 계정을 쓰는 이비키아 프로젝트의 Seedream · Google 비용은 Overview 의 「이비키아」 줄에 따로 보입니다.</li>
+            <li><b>「확인 필요」는 합계에서 빠진 비용이 있을 수 있다는 뜻입니다.</b> Google · OpenAI · BytePlus 청구서에 모르는 항목이 최근 30일에 $1 이상 있으면 Overview 맨 위에 뜹니다. 확인하기 전까지 합계에는 넣지 않습니다.</li>
             <li><b>쓰다 만 모델은 한 줄로 접힙니다.</b> 누적 $1 미만 · 이번 달 0인 모델은 「기타 (중단된 모델 N종)」으로 묶이고 금액은 합계에 그대로 있습니다.</li>
           </ul>
           <p class="about-note">소스 코드: <a href="https://github.com/productionkhu-tech/nanobanana-tracker" target="_blank">github.com/productionkhu-tech/nanobanana-tracker</a></p>
@@ -1025,6 +1028,14 @@ function renderOverview() {
       + `(Seedream ${fmt(m.seed, fx, m.seed_krw)} · Google ${fmt(m.nano, fx, m.nano_krw)}) · 올해 <b>${fmtT(y, fx)}</b>`;
     evEl.style.display = '';
   } else evEl.style.display = 'none';
+
+  // 확인 필요 — 청구서에 있는데 위 합계에 안 들어간 모르는 항목 (build.py find_unknown_billing)
+  const VENDOR = { gcp: 'Google', openai: 'OpenAI', byteplus: 'BytePlus' };
+  const unk = (d.unknown_billing || []).filter(x => VENDOR[x.vendor]), unkEl = $('#hl-unknown');
+  unkEl.style.display = unk.length ? '' : 'none';
+  unkEl.textContent = unk.length ? '⚠ 확인 필요 — 최근 30일 청구서에 합계에 안 들어간 모르는 항목이 있습니다: '
+    + unk.map(x => `${VENDOR[x.vendor]} ${fmtT(x, fx)} (${Number(x.items)}종 · 마지막 ${String(x.last_date).slice(5, 10)})`).join(' · ')
+    + '. 이미지 비용의 이름이 바뀐 것일 수 있습니다' : '';
 
   // 이번 달 누적(1~N일)은 '지난달 같은 1~N일'과 비교해야 의미가 있다.
   // 지난달 '전체'와 비교하면 월초엔 항상 -90%대가 나와 비교가 성립하지 않음.

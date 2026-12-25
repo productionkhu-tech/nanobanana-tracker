@@ -384,6 +384,48 @@ def build_evikia(nano: dict, seed: dict) -> dict:
     return {"totals": {k: pair(k) for k in ("month", "last_month", "year")}, "monthly": monthly}
 
 
+# 청구서에는 있지만 합계에 안 넣는 게 맞다고 확인한 항목. 여기에도 없고 합계에도 안 들어간 항목은
+# 「확인 필요」로 화면에 뜬다 — 업체가 이름을 바꾸면 이미지 비용이 알림 없이 빠지기 때문이다.
+# 떴을 때: 이미지 비용이면 위 필터(NANOBANANA_SERVICES · is_image_line · collector.BP_IMAGE_PRODUCT)에,
+# 아니면 여기에 넣는다. 그대로 두면 UNKNOWN_DAYS 뒤에 저절로 내려간다.
+KNOWN_NOT_IMAGE = {
+    "gcp": {"Invoice", "BigQuery", "Cloud Logging", "Firebase Hosting"},      # Invoice = 세금
+    "openai": {"_images_count"},                                               # 장수만 담은 행
+    "byteplus_other": {"ModelArk_video_generation", "ModelArk_subscription", "Dola-SeedAudio"},
+}
+UNKNOWN_DAYS = 30
+UNKNOWN_MIN_USD = 1.0      # 업체별 합이 이보다 작으면 알리지 않는다
+
+
+def find_unknown_billing(rows, sync, prev, fx_for) -> list[dict]:
+    """최근 UNKNOWN_DAYS 일 청구에서 합계에 안 들어간 모르는 항목 — 업체별 금액 · 종류 수 · 기간.
+
+    저장소 · 화면 · Actions 로그가 공개라 항목 이름은 싣지 않는다(이름은 로컬 실행에서만 찍는다).
+    이번에 못 받은 소스는 직전 발행본의 값을 둔다 — 수집 실패로 알림이 꺼지지 않게.
+    """
+    import settle
+    since = (datetime.fromisoformat(utc_today_str()) - timedelta(days=UNKNOWN_DAYS - 1)).strftime("%Y-%m-%d")
+    counted = {"gcp": lambda cat, date: cat in NANOBANANA_SERVICES, "openai": is_counted_line,
+               "byteplus_other": lambda cat, date: False}
+    out = []
+    for vendor, source in (("gcp", "gcp"), ("openai", "openai"), ("byteplus", "byteplus_other")):
+        if (sync.get(vendor) or {}).get("status") != "ok":
+            out += [x for x in (prev or {}).get("unknown_billing") or [] if x.get("vendor") == vendor]
+            continue
+        hit = [r for r in rows if r["source"] == source and r["date"] >= since and r["cost_usd"]
+               and r["category"] not in KNOWN_NOT_IMAGE[source] and not counted[source](r["category"], r["date"])]
+        cost = sum(r["cost_usd"] for r in hit)
+        if cost < UNKNOWN_MIN_USD:
+            continue
+        krw = sum(r["cost_krw"] if r["cost_krw"] is not None else r["cost_usd"] * fx_for(r["date"]) for r in hit)
+        names = sorted({r["category"] for r in hit})
+        out.append({"vendor": vendor, "cost": round(cost, 4), "krw": round(krw, 2), "items": len(names),
+                    "first_date": min(r["date"] for r in hit), "last_date": max(r["date"] for r in hit)})
+        print(f"[unknown] {vendor}: 합계에 안 들어간 모르는 항목 {len(names)}종 ${cost:.2f}"
+              + ("" if settle.IS_CI else " — " + " / ".join(names)))
+    return out
+
+
 def _freeze_settled(rows, prev, sync, views: dict, any_carried: bool) -> None:
     """확정된 달을 app/settled/YYYY-MM.json 으로 보관한다 (CI 만). 규칙은 settle.py.
 
@@ -518,6 +560,13 @@ def main() -> None:
             for s, p, n in (("gcp_evikia", lambda cat, date: cat in NANOBANANA_SERVICES, lambda cat: cat),
                             ("byteplus_evikia", lambda cat, date: True, consolidate_seedream_model))))
 
+    # 알림 하나 때문에 발행이 멈추지 않게 한다. 실패하면 직전 값을 둔다.
+    try:
+        unknown_billing = find_unknown_billing(rows, sync, prev, fx_for)
+    except Exception as e:
+        print(f"[unknown] 확인 실패(발행에는 영향 없음): {type(e).__name__}")
+        unknown_billing = (prev or {}).get("unknown_billing") or []
+
     # 소스별 '마지막 성공 수집 시각'. 정상 수집이면 지금, carry-forward면 직전
     # 발행본의 값을 계승 → "언제부터 갱신 지연 중"인지 대시보드가 표시할 수 있음.
     now_ts_ = int(datetime.now(timezone.utc).timestamp())
@@ -602,7 +651,7 @@ def main() -> None:
 
     today_dt = datetime.fromisoformat(utc_today_str())
     payload = {
-        "schema_version": 10,  # +sources.etc · combined_*.etc (그 외 업체 = 앱 기록)
+        "schema_version": 11,  # +unknown_billing (합계에 안 들어간 모르는 청구 항목)
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "approx_krw_per_usd": round(fx_rate, 4),
         "fx_source": fx_source,
@@ -627,6 +676,7 @@ def main() -> None:
                            "last_ok_ts": etc_ok_ts},
         },
         "evikia": evikia,      # 위 합계 어디에도 안 들어간 별도 금액
+        "unknown_billing": unknown_billing,   # 위 합계에 안 들어간 모르는 청구 항목(최근 30일). 비어 있으면 정상
         "notes": {
             "currency": "USD 정가(list) 기준 — Free Tier 차감 전 사용량 측정값",
             "fx": "1 USD ≈ 1,450원으로 환산 (실제 GCP 청구 KRW와 환율·세금으로 다를 수 있음)",

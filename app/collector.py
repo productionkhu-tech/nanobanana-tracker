@@ -523,11 +523,13 @@ def _bp_scan_once(ak: str, sk: str, month: str) -> tuple[int | None, list[dict]]
 
 
 def _bp_month_rows(ak: str, sk: str, month: str,
-                   evikia_out: list[dict] | None = None) -> tuple[list[dict], int | None]:
+                   evikia_out: list[dict] | None = None,
+                   other_out: list[dict] | None = None) -> tuple[list[dict], int | None]:
     """한 달치 Seedream(이미지 생성) 청구 라인 → (date, model)별 usage_daily 행.
 
     돌려주는 행은 **우리 것만**이다. 이비키아 몫(is_evikia_bp)은 evikia_out 을 주면 거기에
-    source='byteplus_evikia' 행으로 담는다.
+    source='byteplus_evikia' 행으로 담는다. 이미지 제품이 아닌 우리 줄은 other_out 을 주면
+    source='byteplus_other' · category=제품코드 행으로 담는다(합계에 안 들어감 — build.find_unknown_billing 용).
 
     라인은 반드시 SplitBillDetailId 로 합집합한다. 당월은 조회하는 사이에도 새
     라인이 앞쪽에 끼어들어 offset 페이지가 밀리고, 같은 라인이 두 페이지에 걸쳐
@@ -557,12 +559,14 @@ def _bp_month_rows(ak: str, sk: str, month: str,
     agg: dict[tuple[str, str, str], dict] = {}
     latest_date = None
     for it in lines.values():
-        if (it.get("Product") or "") != BP_IMAGE_PRODUCT:
+        product = it.get("Product") or ""
+        is_image, evikia = product == BP_IMAGE_PRODUCT, is_evikia_bp(it.get("Project"))
+        if not is_image and (evikia or other_out is None):
             continue
         d_raw = str(it.get("ExpenseTime") or "")[:10]
         date = d_raw if len(d_raw) == 10 and d_raw[:4].isdigit() else f"{month}-01"
-        model = it.get("ConfigName") or "(unknown)"
-        source = "byteplus_evikia" if is_evikia_bp(it.get("Project")) else "byteplus"
+        model = (it.get("ConfigName") if is_image else product) or "(unknown)"
+        source = "byteplus_other" if not is_image else "byteplus_evikia" if evikia else "byteplus"
         key = (source, date, model)
         if key not in agg:
             agg[key] = {"cost": 0.0, "posttax": 0.0, "count": 0}
@@ -586,6 +590,8 @@ def _bp_month_rows(ak: str, sk: str, month: str,
     } for (source, date, model), v in agg.items()]
     if evikia_out is not None:
         evikia_out.extend(r for r in rows if r["source"] == "byteplus_evikia")
+    if other_out is not None:
+        other_out.extend(r for r in rows if r["source"] == "byteplus_other")
     rows = [r for r in rows if r["source"] == "byteplus"]
 
     last_ts = None
@@ -617,15 +623,16 @@ def collect_byteplus(keys: Keys, since: str | None = None) -> tuple[int, int | N
     last_ts = None
     for month in months:
         evikia: list[dict] = []
-        rows, ts = _bp_month_rows(keys.byteplus_ak, keys.byteplus_sk, month, evikia)
-        rows_all.extend(r for r in rows + evikia if r["date"] >= since_date)
+        other: list[dict] = []
+        rows, ts = _bp_month_rows(keys.byteplus_ak, keys.byteplus_sk, month, evikia, other)
+        rows_all.extend(r for r in rows + evikia + other if r["date"] >= since_date)
         if ts and (last_ts is None or ts > last_ts):
             last_ts = ts
 
     with conn() as c:
         # 로컬 DB 는 영속이다 — 이비키아로 옮겨 간 줄이 옛 'byteplus' 행으로 남지 않게 받은 기간을 비우고 넣는다.
-        c.execute("DELETE FROM usage_daily WHERE source IN ('byteplus', 'byteplus_evikia') AND date >= ?",
-                  (since_date,))
+        c.execute("DELETE FROM usage_daily WHERE source IN ('byteplus', 'byteplus_evikia', 'byteplus_other') "
+                  "AND date >= ?", (since_date,))
         n = upsert_usage(c, rows_all)
         update_sync(c, "byteplus", _now_ts(), last_ts, "ok")
     return n, last_ts, None
