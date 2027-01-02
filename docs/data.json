@@ -1,33 +1,33 @@
 {
   "schema_version": 11,
-  "generated_at": "2027-01-02T10:11:29+00:00",
+  "generated_at": "2027-01-02T10:16:55+00:00",
   "approx_krw_per_usd": 1332.38,
   "fx_source": "gcp_billing_export",
-  "last_refresh_ts": 1798884689,
+  "last_refresh_ts": 1798885015,
   "sync_status": "ok",
   "current_year": 2027,
   "year_start_date": "2027-01-01",
   "today_date": "2027-01-02",
   "totals_combined": {
     "today": {
-      "cost": 30.73,
-      "krw": 41287.75
+      "cost": 31.455,
+      "krw": 42261.83
     },
     "yesterday": {
       "cost": 2.35,
       "krw": 3157.38
     },
     "week": {
-      "cost": 1091.2164,
-      "krw": 1466120.15
+      "cost": 1091.9414,
+      "krw": 1467094.24
     },
     "last_week_same_day": {
       "cost": 0.7533,
       "krw": 1012.09
     },
     "month": {
-      "cost": 33.08,
-      "krw": 44445.13
+      "cost": 33.805,
+      "krw": 45419.21
     },
     "last_month": {
       "cost": 6776.7819,
@@ -38,12 +38,12 @@
       "krw": 553170.99
     },
     "month_projection": {
-      "cost": 512.74,
-      "krw": 688899.52
+      "cost": 523.9775,
+      "krw": 703997.83
     },
     "year": {
-      "cost": 33.08,
-      "krw": 44445.13
+      "cost": 33.805,
+      "krw": 45419.21
     }
   },
   "combined_daily": [
@@ -4784,13 +4784,13 @@
       "nano": 0.0,
       "gpt": 0.0,
       "seed": 30.73,
-      "etc": 0.0,
-      "total": 30.73,
+      "etc": 0.725,
+      "total": 31.455,
       "nano_krw": 0.0,
       "gpt_krw": 0.0,
       "seed_krw": 41287.75,
-      "etc_krw": 0.0,
-      "total_krw": 41287.75
+      "etc_krw": 974.08,
+      "total_krw": 42261.83
     }
   ],
   "combined_weekly": [
@@ -4978,13 +4978,13 @@
       "nano": 452.9049,
       "gpt": 25.6232,
       "seed": 495.32,
-      "etc": 4.665,
-      "total": 978.5131,
+      "etc": 5.39,
+      "total": 979.2381,
       "nano_krw": 608507.28,
       "gpt_krw": 34426.36,
       "seed_krw": 665494.62,
-      "etc_krw": 6267.73,
-      "total_krw": 1314695.99
+      "etc_krw": 7241.81,
+      "total_krw": 1315670.07
     }
   ],
   "combined_monthly": [
@@ -5110,13 +5110,13 @@
       "nano": 0.0,
       "gpt": 0.0,
       "seed": 33.08,
-      "etc": 0.0,
-      "total": 33.08,
+      "etc": 0.725,
+      "total": 33.805,
       "nano_krw": 0.0,
       "gpt_krw": 0.0,
       "seed_krw": 44445.13,
-      "etc_krw": 0.0,
-      "total_krw": 44445.13
+      "etc_krw": 974.08,
+      "total_krw": 45419.21
     }
   ],
   "sources": {
@@ -7123,7 +7123,7 @@
       ],
       "tag_color": "#7c3aed",
       "carried_forward": false,
-      "last_ok_ts": 1798884689
+      "last_ok_ts": 1798885015
     },
     "openai": {
       "primary_label": "GPT Image",
@@ -9342,7 +9342,7 @@
       ],
       "tag_color": "#10a37f",
       "carried_forward": false,
-      "last_ok_ts": 1798884689
+      "last_ok_ts": 1798885015
     },
     "seedream": {
       "primary_label": "Seedream",
@@ -11470,7 +11470,7 @@
       ],
       "tag_color": "#2563eb",
       "carried_forward": false,
-      "last_ok_ts": 1798884689
+      "last_ok_ts": 1798885015
     },
     "etc": {
       "primary_label": "그 외 업체",
@@ -11479,24 +11479,24 @@
       "today_date": "2027-01-02",
       "totals": {
         "today": {
-          "cost": 0.0,
-          "krw": 0.0
+          "cost": 0.725,
+          "krw": 974.08
         },
         "yesterday": {
           "cost": 0.0,
           "krw": 0.0
         },
         "week": {
-          "cost": 4.665,
-          "krw": 6267.73
+          "cost": 5.39,
+          "krw": 7241.82
         },
         "last_week_same_day": {
           "cost": 0.0,
           "krw": 0.0
         },
         "month": {
-          "cost": 0,
-          "krw": 0
+          "cost": 0.725,
+          "krw": 974.08
         },
         "last_month": {
           "cost": 6.01,
@@ -11507,64 +11507,23 @@
           "krw": 0
         },
         "month_projection": {
-          "cost": 0.0,
-          "krw": 0.0
+          "cost": 11.2375,
+          "krw": 15098.31
         },
         "year": {
-          "cost": 0,
-          "krw": 0
+          "cost": 0.725,
+          "krw": 974.08
         }
       },
       "category_table": [
         {
-          "category": "Recraft · recraftv4_1_pro",
-          "today": 0.0,
-          "month": 0,
-          "total": 1.715,
-          "today_krw": 0.0,
-          "month_krw": 0,
-          "total_krw": 2304.21,
-          "sparkline": [
-            0.0,
-            0.0,
-            0.0,
-            0.0,
-            0.0,
-            0.0,
-            0.0,
-            0.0,
-            0.0,
-            0.0,
-            0.0,
-            0.0,
-            0.0,
-            0.0,
-            0.0,
-            0.0,
-            0.0,
-            0.0,
-            0.0,
-            0.0,
-            0.0,
-            0.21,
-            0.0,
-            0.0,
-            0.215,
-            0.86,
-            0.0,
-            0.43,
-            0.0,
-            0.0
-          ]
-        },
-        {
           "category": "FLUX · flux-3.1-image",
-          "today": 0.0,
-          "month": 0,
-          "total": 1.68,
-          "today_krw": 0.0,
-          "month_krw": 0,
-          "total_krw": 2257.19,
+          "today": 0.28,
+          "month": 0.28,
+          "total": 1.96,
+          "today_krw": 376.2,
+          "month_krw": 376.2,
+          "total_krw": 2633.39,
           "sparkline": [
             0.0,
             0.0,
@@ -11595,17 +11554,58 @@
             0.0,
             0.09,
             0.0,
-            0.0
+            0.28
+          ]
+        },
+        {
+          "category": "Recraft · recraftv4_1_pro",
+          "today": 0.215,
+          "month": 0.215,
+          "total": 1.93,
+          "today_krw": 288.87,
+          "month_krw": 288.87,
+          "total_krw": 2593.08,
+          "sparkline": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.21,
+            0.0,
+            0.0,
+            0.215,
+            0.86,
+            0.0,
+            0.43,
+            0.0,
+            0.215
           ]
         },
         {
           "category": "Ideogram · ideogram-4-6",
-          "today": 0.0,
-          "month": 0,
-          "total": 1.45,
-          "today_krw": 0.0,
-          "month_krw": 0,
-          "total_krw": 1948.17,
+          "today": 0.22,
+          "month": 0.22,
+          "total": 1.67,
+          "today_krw": 295.58,
+          "month_krw": 295.58,
+          "total_krw": 2243.75,
           "sparkline": [
             0.0,
             0.0,
@@ -11636,17 +11636,58 @@
             0.0,
             0.44,
             0.0,
-            0.0
+            0.22
           ]
         },
         {
-          "category": "기타 (중단된 모델 4종)",
+          "category": "Muse · muse-image-2.0",
+          "today": 0.01,
+          "month": 0.01,
+          "total": 0.72,
+          "today_krw": 13.44,
+          "month_krw": 13.44,
+          "total_krw": 967.37,
+          "sparkline": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.03,
+            0.0,
+            0.0,
+            0.4,
+            0.09,
+            0.15,
+            0.04,
+            0.0,
+            0.01
+          ]
+        },
+        {
+          "category": "기타 (중단된 모델 3종)",
           "today": 0.0,
           "month": 0.0,
-          "total": 1.165,
+          "total": 0.455,
           "today_krw": 0.0,
           "month_krw": 0.0,
-          "total_krw": 1565.26,
+          "total_krw": 611.33,
           "sparkline": [
             0.0,
             0.0,
@@ -11680,7 +11721,6 @@
             0.0
           ],
           "merged_from": [
-            "Muse · muse-image-2.0",
             "Recraft · recraftv4_1_pro_vector",
             "Recraft · recraftv4_1_vector",
             "Recraft · recraftv4_1"
@@ -13510,8 +13550,8 @@
         },
         {
           "date": "2027-01-02",
-          "cost": 0.0,
-          "krw": 0.0
+          "cost": 0.725,
+          "krw": 974.08
         }
       ],
       "monthly": [
@@ -13522,14 +13562,14 @@
         },
         {
           "month": "2027-01",
-          "cost": 0.0,
-          "krw": 0.0
+          "cost": 0.725,
+          "krw": 974.08
         }
       ],
       "unknown_month": 0,
       "tag_color": "#b45309",
       "carried_forward": false,
-      "last_ok_ts": 1798884689
+      "last_ok_ts": 1798885015
     }
   },
   "evikia": {
